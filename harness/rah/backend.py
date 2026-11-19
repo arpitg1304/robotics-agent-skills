@@ -8,8 +8,11 @@ import shutil
 import subprocess
 from pathlib import Path
 
-HARNESS_DIR = Path(__file__).resolve().parent.parent
+PACKAGE_DIR = Path(__file__).resolve().parent
 PROTOCOL = 1
+ARMATURE_REPO = "https://github.com/arpitg1304/armature.git"
+# Where `rah setup armature` puts the simulator when no other location is given.
+DEFAULT_ARMATURE_HOME = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "robot-harness" / "armature"
 
 
 class BackendError(RuntimeError):
@@ -17,8 +20,14 @@ class BackendError(RuntimeError):
 
 
 def resolve_armature_home(configured: str | None = None) -> Path:
-    """Find the ARMATURE checkout: explicit setting, $ARMATURE_HOME, then a sibling directory."""
-    candidates = [configured, os.environ.get("ARMATURE_HOME"), HARNESS_DIR.parent.parent / "ARMATURE"]
+    """Find the ARMATURE checkout: explicit setting, $ARMATURE_HOME, the `rah setup` location,
+    then a checkout next to this repository."""
+    candidates = [
+        configured,
+        os.environ.get("ARMATURE_HOME"),
+        DEFAULT_ARMATURE_HOME,
+        PACKAGE_DIR.parent.parent.parent / "ARMATURE",
+    ]
     for candidate in candidates:
         if not candidate:
             continue
@@ -26,8 +35,8 @@ def resolve_armature_home(configured: str | None = None) -> Path:
         if (home / "src" / "simulation" / "environment.js").is_file():
             return home
     raise BackendError(
-        "ARMATURE checkout not found. Clone https://github.com/arpitg1304/armature, run "
-        "`npm ci` in it, and set ARMATURE_HOME to its path."
+        "ARMATURE simulator not found. Run `rah setup armature` to install it, or point "
+        "ARMATURE_HOME at an existing checkout where `npm ci` has been run."
     )
 
 
@@ -40,7 +49,7 @@ def backend_command(spec: dict) -> list[str]:
         home = resolve_armature_home(spec.get("home"))
         if not (home / "node_modules" / "esbuild").is_dir():
             raise BackendError(f"Run `npm ci` in {home}: the backend bundles the simulator with esbuild.")
-        return [node, str(HARNESS_DIR / "backends" / "armature" / "bridge.mjs"), str(home)]
+        return [node, str(PACKAGE_DIR / "backends" / "armature" / "bridge.mjs"), str(home)]
     if kind == "command":
         # Any executable that speaks the protocol on stdin/stdout.
         return list(spec["argv"])

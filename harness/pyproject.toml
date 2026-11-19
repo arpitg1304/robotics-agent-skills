@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "robot-harness"
+dynamic = ["version"]
+description = "Develop robot software with a coding agent: probe the rig, write the app, prove it in simulation, then run it on hardware."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Arpit Gupta" }]
+keywords = ["robotics", "agents", "simulation", "lerobot", "mcp"]
+dependencies = []
+
+[project.scripts]
+rah = "rah.cli:main"
+robot-harness = "rah.cli:main"
+
+[project.urls]
+Repository = "https://github.com/arpitg1304/robotics-agent-skills"
+
+[tool.hatch.version]
+path = "rah/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["rah"]

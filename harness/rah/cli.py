@@ -5,21 +5,23 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
 
-from .backend import HARNESS_DIR, Backend, BackendError
+from . import __version__
+from .backend import ARMATURE_REPO, DEFAULT_ARMATURE_HOME, Backend, BackendError
 from .replay import serve
-from .rig import Rig, load_rig, load_task
+from .rig import Rig, builtin, load_rig, load_task, resolve
 from .runner import format_summary, run
 
 APP_TEMPLATE = '''"""Application for rig '{rig}', task '{task}'.
 
 Task: {instruction}
 
-Run `rah probe --rig {rig_path}` to see the devices, then iterate with
-`rah run --rig {rig_path} --task {task_path} --app app.py`.
+Run `rah probe --rig {rig_ref}` to see the devices, then iterate with
+`rah run --rig {rig_ref} --task {task_ref} --app app.py`.
 """
 
 
@@ -37,6 +39,44 @@ LESSONS_TEMPLATE = """# Lessons: {rig}
 Durable facts learned about this rig while building applications. Read before starting a
 task; add to it when a run teaches you something the device descriptors did not say.
 """
+
+
+def _reference(kind: str, ref: str) -> str:
+    """How to refer to a manifest in generated instructions: its name if built in, else its path."""
+    path = Path(ref)
+    return ref if not path.is_file() and resolve(kind, ref) else str(path.resolve())
+
+
+def cmd_list(args) -> int:
+    print("Built-in rigs:  " + ", ".join(builtin("rigs")))
+    print("Built-in tasks: " + ", ".join(builtin("tasks")))
+    return 0
+
+
+def cmd_setup(args) -> int:
+    """Install the ARMATURE simulator: clone it and install its JavaScript dependencies."""
+    target = Path(args.dir).expanduser().resolve() if args.dir else DEFAULT_ARMATURE_HOME
+    missing = [tool for tool in ("git", "node", "npm") if not shutil.which(tool)]
+    if missing:
+        print(f"error: {', '.join(missing)} not found on PATH. ARMATURE needs git and Node.js 22+.", file=sys.stderr)
+        return 2
+    if (target / ".git").is_dir():
+        print(f"ARMATURE already at {target}")
+        if args.update:
+            subprocess.run(["git", "-C", str(target), "pull", "--ff-only"], check=True)
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        print(f"Cloning {ARMATURE_REPO} into {target}")
+        subprocess.run(["git", "clone", "--depth", "1", ARMATURE_REPO, str(target)], check=True)
+    subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=target, check=True)
+    if not args.no_build:
+        # The standalone studio page is only needed for `rah replay`.
+        subprocess.run(["npm", "run", "build"], cwd=target, check=True)
+    if args.dir and target != DEFAULT_ARMATURE_HOME:
+        print(f"Done. Set ARMATURE_HOME={target} so rah can find it.")
+    else:
+        print("Done. Check it with `rah doctor`.")
+    return 0
 
 
 def cmd_doctor(args) -> int:
@@ -78,8 +118,8 @@ def cmd_init(args) -> int:
             rig=manifest["name"],
             task=task["name"],
             instruction=task["instruction"],
-            rig_path=Path(args.rig).resolve(),
-            task_path=Path(args.task).resolve(),
+            rig_ref=_reference("rigs", args.rig),
+            task_ref=_reference("tasks", args.task),
         ),
         encoding="utf-8",
     )
@@ -108,15 +148,26 @@ def cmd_replay(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="rah", description="Robotics agent harness.")
+    parser = argparse.ArgumentParser(prog="rah", description="robot-harness: develop robot apps with an agent, in sim and on hardware.")
+    parser.add_argument("--version", action="version", version=f"robot-harness {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
+
+    setup = commands.add_parser("setup", help="Install a simulator backend (currently: armature).")
+    setup.add_argument("backend", choices=["armature"])
+    setup.add_argument("--dir", help=f"Install location (default: {DEFAULT_ARMATURE_HOME}).")
+    setup.add_argument("--update", action="store_true", help="Pull the latest version if already installed.")
+    setup.add_argument("--no-build", action="store_true", help="Skip building the studio page used by `rah replay`.")
+    setup.set_defaults(handler=cmd_setup)
+
+    lister = commands.add_parser("list", help="List the built-in rigs and tasks.")
+    lister.set_defaults(handler=cmd_list)
 
     doctor = commands.add_parser("doctor", help="Check that the simulator backend is usable.")
     doctor.add_argument("--armature", help="Path to an ARMATURE checkout (default: $ARMATURE_HOME).")
     doctor.set_defaults(handler=cmd_doctor)
 
     probe = commands.add_parser("probe", help="Print the device descriptors of a rig.")
-    probe.add_argument("--rig", required=True)
+    probe.add_argument("--rig", required=True, help="Rig file, or a built-in rig name (see `rah list`).")
     probe.set_defaults(handler=cmd_probe)
 
     init = commands.add_parser("init", help="Create an application skeleton in a workspace directory.")

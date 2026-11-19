@@ -25,20 +25,27 @@ try:
 except BackendError:
     ARMATURE = False
 
-PANDA = HARNESS / "rigs" / "armature-panda-bench.json"
+PACKAGE = HARNESS / "rah"
+PANDA = PACKAGE / "rigs" / "armature-panda-bench.json"
 EXAMPLE = HARNESS / "examples" / "pick_place" / "app.py"
 
 
 class ManifestTests(unittest.TestCase):
     def test_shipped_manifests_load(self):
-        for path in (HARNESS / "rigs").glob("*.json"):
+        for path in (PACKAGE / "rigs").glob("*.json"):
             rig = load_rig(path)
             self.assertEqual(rig["name"], path.stem)
-        for path in (HARNESS / "tasks").glob("*.json"):
+        for path in (PACKAGE / "tasks").glob("*.json"):
             task = load_task(path)
             self.assertEqual(task["name"], path.stem)
             seeds = task["seeds"]
             self.assertFalse(set(seeds["dev"]) & set(seeds["held_out"]), "dev and held-out seeds overlap")
+
+    def test_builtin_names_resolve(self):
+        self.assertEqual(load_rig("armature-panda-bench")["robot"], "panda")
+        self.assertEqual(load_task("stack-blocks.json")["name"], "stack-blocks")
+        with self.assertRaisesRegex(BackendError, "armature-panda-bench"):
+            load_rig("no-such-rig")
 
     def test_missing_field_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -63,7 +70,7 @@ class ArmatureBackendTests(unittest.TestCase):
         self.backend = Backend(self.manifest["backend"])
         self.addCleanup(self.backend.close)
         self.rig = Rig(self.backend, self.manifest)
-        self.task = load_task(HARNESS / "tasks" / "transfer-blocks.json")
+        self.task = load_task(PACKAGE / "tasks" / "transfer-blocks.json")
 
     def test_probe_describes_devices(self):
         self.assertEqual(set(self.rig.devices), {"arm", "gripper", "tracker"})
@@ -130,7 +137,7 @@ class EndToEndTests(unittest.TestCase):
     def run_app(self, app: Path, task_name: str, seeds):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "runs" / "one"
-            task = load_task(HARNESS / "tasks" / f"{task_name}.json")
+            task = load_task(PACKAGE / "tasks" / f"{task_name}.json")
             summary = run(load_rig(PANDA), task, str(app), seeds, out, timeout_s=120, note="test")
             ledger = [json.loads(line) for line in (out.parent / "ledger.jsonl").read_text().splitlines()]
             self.assertTrue((out / f"episode-{seeds[0]}.trace.jsonl").stat().st_size)
@@ -149,7 +156,7 @@ class EndToEndTests(unittest.TestCase):
             out = Path(tmp) / "runs" / "one"
             app = Path(tmp) / "app.py"
             app.write_text("def run(rig):\n    rig.mark('wait')\n    rig.step(4)\n")
-            task = load_task(HARNESS / "tasks" / "transfer-blocks.json")
+            task = load_task(PACKAGE / "tasks" / "transfer-blocks.json")
             run(load_rig(PANDA), task, str(app), [2, 1], out, timeout_s=60)
             # Both episodes fail, so the first failed one in run order is picked.
             chosen = pick_episode(out, None)

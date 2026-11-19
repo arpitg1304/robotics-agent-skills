@@ -10,11 +10,27 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .backend import Backend, BackendError
+from .backend import PACKAGE_DIR, Backend, BackendError
 
 
 class EpisodeOver(Exception):
     """Raised when an application steps or commands a finished episode."""
+
+
+def builtin(kind: str) -> list[str]:
+    """Names of the rigs or tasks that ship with the package."""
+    return sorted(p.stem for p in (PACKAGE_DIR / kind).glob("*.json"))
+
+
+def resolve(kind: str, ref: str | Path) -> Path:
+    """A path to a manifest file, or the name of a built-in one (`armature-panda-bench`)."""
+    path = Path(ref)
+    if path.is_file():
+        return path
+    shipped = PACKAGE_DIR / kind / (path.name if path.suffix == ".json" else f"{path.name}.json")
+    if shipped.is_file():
+        return shipped
+    raise BackendError(f"No {kind[:-1]} file or built-in {kind[:-1]} named {str(ref)!r}. Built-in: {', '.join(builtin(kind))}")
 
 
 def load_json(path: str | Path, required: tuple[str, ...]) -> dict:
@@ -26,12 +42,12 @@ def load_json(path: str | Path, required: tuple[str, ...]) -> dict:
     return data
 
 
-def load_rig(path: str | Path) -> dict:
-    return load_json(path, ("name", "backend", "robot"))
+def load_rig(ref: str | Path) -> dict:
+    return load_json(resolve("rigs", ref), ("name", "backend", "robot"))
 
 
-def load_task(path: str | Path) -> dict:
-    return load_json(path, ("name", "instruction", "scene"))
+def load_task(ref: str | Path) -> dict:
+    return load_json(resolve("tasks", ref), ("name", "instruction", "scene"))
 
 
 class Rig:

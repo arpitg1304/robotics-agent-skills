@@ -41,10 +41,16 @@ Then include:
 The `name` **must** match the skill's directory name exactly, and `description` must stay
 under 1024 characters — agents will not load a skill that violates either constraint.
 
+A new skill also has to be listed in exactly one plugin in
+[`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json), which is how Claude Code
+users install it. Add `"./skills/<skill-name>"` to the `skills` array of the plugin whose
+group it belongs to, and add a link to it in the matching README table.
+
 ## Validating Your Change
 
 ```bash
-python3 scripts/validate_skills.py   # frontmatter, name/directory match, README links
+python3 scripts/validate_skills.py   # frontmatter, name/directory match, README links, plugins
+claude plugin validate .             # marketplace schema, if you have Claude Code installed
 bash -n install.sh                   # installer syntax
 ```
 
@@ -80,6 +86,8 @@ Before opening a PR:
 - Safety-critical behavior fails closed or degrades gracefully.
 - Tests, diagnostics, and observability are covered where relevant.
 - The README skill table or roadmap is updated if needed.
+- The skill is in one plugin in `.claude-plugin/marketplace.json`.
+- `CHANGELOG.md` has a line under `Unreleased`.
 
 ## Style
 

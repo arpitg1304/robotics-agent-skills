@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .chip { fill: #161b22; stroke: #30363d; stroke-width: 1.5; }
+      .chiptext { font-size: 22px; fill: #c9d1d9; font-weight: 600; }
+    </style>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#1f6feb" stop-opacity="0.30"/>
+      <stop offset="0.55" stop-color="#8957e5" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#8957e5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1280" height="640" fill="#0d1117"/>
+  <circle cx="1150" cy="60" r="560" fill="url(#glow)"/>
+
+  <text x="80" y="150" class="sans" style="font-size:30px;font-weight:700;fill:#58a6ff;letter-spacing:0.14em">FOR AI CODING AGENTS</text>
+  <text x="80" y="232" class="sans" style="font-size:78px;font-weight:800;fill:#f0f6fc">Robotics Agent Skills</text>
+  <text x="80" y="292" class="sans" style="font-size:30px;fill:#8b949e">Production-grade robotics knowledge, and a harness that</text>
+  <text x="80" y="334" class="sans" style="font-size:30px;fill:#8b949e">proves the robot code works in simulation.</text>
+
+  <!-- Skill area chips -->
+  <g transform="translate(80,388)">
+    <rect class="chip" x="0" y="0" width="150" height="48" rx="24"/>
+    <text x="75" y="32" text-anchor="middle" class="sans chiptext">ROS 2</text>
+    <rect class="chip" x="166" y="0" width="182" height="48" rx="24"/>
+    <text x="257" y="32" text-anchor="middle" class="sans chiptext">Perception</text>
+    <rect class="chip" x="364" y="0" width="140" height="48" rx="24"/>
+    <text x="434" y="32" text-anchor="middle" class="sans chiptext">Testing</text>
+    <rect class="chip" x="520" y="0" width="150" height="48" rx="24"/>
+    <text x="595" y="32" text-anchor="middle" class="sans chiptext">Bringup</text>
+    <rect class="chip" x="686" y="0" width="150" height="48" rx="24"/>
+    <text x="761" y="32" text-anchor="middle" class="sans chiptext">Security</text>
+
+    <rect class="chip" x="0" y="64" width="150" height="48" rx="24"/>
+    <text x="75" y="96" text-anchor="middle" class="sans chiptext">LeRobot</text>
+    <rect class="chip" x="166" y="64" width="250" height="48" rx="24"/>
+    <text x="291" y="96" text-anchor="middle" class="sans chiptext">Imitation learning</text>
+    <rect class="chip" x="432" y="64" width="300" height="48" rx="24"/>
+    <text x="582" y="96" text-anchor="middle" class="sans chiptext">Reinforcement learning</text>
+    <rect class="chip" x="748" y="64" width="150" height="48" rx="24"/>
+    <text x="823" y="96" text-anchor="middle" class="sans chiptext">MuJoCo</text>
+    <rect class="chip" x="914" y="64" width="150" height="48" rx="24"/>
+    <text x="989" y="96" text-anchor="middle" class="sans chiptext">Isaac Sim</text>
+  </g>
+
+  <!-- Footer -->
+  <line x1="80" y1="548" x2="1200" y2="548" stroke="#21262d" stroke-width="2"/>
+  <text x="80" y="592" class="mono" style="font-size:24px;fill:#8b949e">github.com/arpitg1304/robotics-agent-skills</text>
+  <text x="1200" y="592" text-anchor="end" class="sans" style="font-size:24px;fill:#3fb950;font-weight:600">17 skills · 6 Claude Code plugins</text>
+</svg>

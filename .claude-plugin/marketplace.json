@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "robotics-agent-skills",
+  "owner": {
+    "name": "Arpit Gupta",
+    "url": "https://github.com/arpitg1304"
+  },
+  "metadata": {
+    "description": "Production-grade robotics skills for coding agents: ROS1/ROS2, perception, testing, bringup, Docker, security, robot learning and simulation."
+  },
+  "plugins": [
+    {
+      "name": "robotics-foundations",
+      "displayName": "Robotics foundations",
+      "description": "Design principles, architecture patterns and testing for robot software: SOLID for robotics, behavior trees, FSMs, safety systems, pytest and launch_testing.",
+      "source": "./",
+      "strict": false,
+      "category": "development",
+      "keywords": ["robotics", "architecture", "testing", "behavior-trees", "safety"],
+      "license": "Apache-2.0",
+      "repository": "https://github.com/arpitg1304/robotics-agent-skills",
+      "skills": [
+        "./skills/robotics-software-principles",
+        "./skills/robotics-design-patterns",
+        "./skills/robotics-testing"
+      ]
+    },
+    {
+      "name": "ros",
+      "displayName": "ROS 1 and ROS 2",
+      "description": "ROS 2 (rclpy, rclcpp, DDS, QoS, lifecycle nodes, components, launch) and ROS 1 (catkin, nodelets, tf, actionlib, migration).",
+      "source": "./",
+      "strict": false,
+      "category": "development",
+      "keywords": ["ros", "ros2", "rclpy", "rclcpp", "dds", "qos"],
+      "license": "Apache-2.0",
+      "repository": "https://github.com/arpitg1304/robotics-agent-skills",
+      "skills": [
+        "./skills/ros2",
+        "./skills/ros1"
+      ]
+    },
+    {
+      "name": "robot-perception",
+      "displayName": "Robot perception",
+      "description": "Cameras, LiDAR, depth, calibration, point clouds, detection, tracking and sensor fusion.",
+      "source": "./",
+      "strict": false,
+      "category": "development",
+      "keywords": ["robotics", "perception", "lidar", "point-cloud", "calibration", "sensor-fusion"],
+      "license": "Apache-2.0",
+      "repository": "https://github.com/arpitg1304/robotics-agent-skills",
+      "skills": [
+        "./skills/robot-perception"
+      ]
+    },
+    {
+      "name": "robot-deployment",
+      "displayName": "Robot deployment and operations",
+      "description": "Taking a robot to production: systemd bringup, udev, watchdogs, Docker for ROS 2, web dashboards and bridges, and security hardening with SROS2.",
+      "source": "./",
+      "strict": false,
+      "category": "development",
+      "keywords": ["robotics", "ros2", "docker", "systemd", "security", "sros2", "rosbridge"],
+      "license": "Apache-2.0",
+      "repository": "https://github.com/arpitg1304/robotics-agent-skills",
+      "skills": [
+        "./skills/robot-bringup",
+        "./skills/docker-ros2-development",
+        "./skills/ros2-web-integration",
+        "./skills/robotics-security"
+      ]
+    },
+    {
+      "name": "robot-learning",
+      "displayName": "Robot learning",
+      "description": "LeRobot and the SO-101, imitation learning (ACT, Diffusion Policy, VLAs), reinforcement learning for robots, and robot dataset quality.",
+      "source": "./",
+      "strict": false,
+      "category": "development",
+      "keywords": ["robotics", "lerobot", "imitation-learning", "reinforcement-learning", "datasets"],
+      "license": "Apache-2.0",
+      "repository": "https://github.com/arpitg1304/robotics-agent-skills",
+      "skills": [
+        "./skills/lerobot",
+        "./skills/imitation-learning",
+        "./skills/robot-reinforcement-learning",
+        "./skills/robot-data-quality"
+      ]
+    },
+    {
+      "name": "robot-simulation",
+      "displayName": "Robot simulation",
+      "description": "MuJoCo, NVIDIA Isaac Sim and Isaac Lab, and the closed-loop robot-app-harness workflow for writing robot apps and verifying them in simulation.",
+      "source": "./",
+      "strict": false,
+      "category": "development",
+      "keywords": ["robotics", "simulation", "mujoco", "isaac-sim", "isaac-lab", "harness"],
+      "license": "Apache-2.0",
+      "repository": "https://github.com/arpitg1304/robotics-agent-skills",
+      "skills": [
+        "./skills/mujoco",
+        "./skills/isaac-sim",
+        "./skills/robot-app-harness"
+      ]
+    }
+  ]
+}

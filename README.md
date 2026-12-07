@@ -25,7 +25,7 @@ cannot tell whether its robot code actually works. This repository addresses bot
 | --- | --- | --- |
 | **What** | 17 `SKILL.md` knowledge packs an agent loads as context: ROS1/ROS2, perception, testing, bringup, Docker, security, robot learning and simulation | `rah`: a closed loop where the agent probes a rig, writes the app, runs it in simulation and iterates until it passes seeds it never tuned against |
 | **Status** | Stable | Experimental |
-| **Start** | [Install a bundle](#recommended-bundles) with `install.sh` | [Try it](#try-it) with `pip install ./harness` |
+| **Start** | [Install](#install) as a Claude Code plugin, with `npx skills`, or with `install.sh` | [Try it](#try-it) with `pip install ./harness` |
 
 ## 📚 Skills
 
@@ -33,7 +33,46 @@ Each skill is a directory with a `SKILL.md` (YAML frontmatter plus guidance, exa
 anti-patterns). Newer skills keep the main file short and put depth in `references/` files
 the agent loads only when it needs them.
 
-**Foundations**
+### Install
+
+**Claude Code plugin.** Each group of skills below is one plugin. Add the marketplace once,
+then install the plugins you want:
+
+```text
+/plugin marketplace add arpitg1304/robotics-agent-skills
+/plugin install ros@robotics-agent-skills
+```
+
+Or install in one step (Claude Code 2.1.275+):
+
+```text
+/plugin install robotics-foundations --marketplace arpitg1304/robotics-agent-skills
+/plugin install ros                  --marketplace arpitg1304/robotics-agent-skills
+/plugin install robot-perception     --marketplace arpitg1304/robotics-agent-skills
+/plugin install robot-deployment     --marketplace arpitg1304/robotics-agent-skills
+/plugin install robot-learning       --marketplace arpitg1304/robotics-agent-skills
+/plugin install robot-simulation     --marketplace arpitg1304/robotics-agent-skills
+```
+
+**Any agent, with the [skills CLI](https://github.com/vercel-labs/skills).** It installs
+into Claude Code, Cursor, Codex, Copilot and other agents:
+
+```bash
+npx skills add arpitg1304/robotics-agent-skills                                  # choose interactively
+npx skills add arpitg1304/robotics-agent-skills --skill ros2 --skill robotics-testing
+```
+
+**From a clone**, with `install.sh`:
+
+```bash
+git clone https://github.com/arpitg1304/robotics-agent-skills.git
+cd robotics-agent-skills
+./install.sh --list                                            # every available skill
+./install.sh --target ../my_robot/.claude/skills               # the ROS2 application bundle
+./install.sh --target ../my_robot/.claude/skills --skills all  # everything
+```
+
+**Foundations** · plugin `robotics-foundations`
 
 | Skill | Covers |
 | --- | --- |
@@ -41,20 +80,20 @@ the agent loads only when it needs them.
 | [robotics-design-patterns](skills/robotics-design-patterns/SKILL.md) | Behavior trees, FSMs, HAL, safety systems, sensor fusion, control loops, sim-to-real |
 | [robotics-testing](skills/robotics-testing/SKILL.md) | pytest + ROS, launch_testing, mock hardware, golden files, CI/CD |
 
-**Middleware**
+**Middleware** · plugin `ros`
 
 | Skill | Covers |
 | --- | --- |
 | [ros2](skills/ros2/SKILL.md) | rclpy, rclcpp, DDS, QoS, lifecycle nodes, components, Python launch, production checklist |
 | [ros1](skills/ros1/SKILL.md) | catkin, rospy, roscpp, nodelets, tf, actionlib, launch XML, migration to ROS2 |
 
-**Perception**
+**Perception** · plugin `robot-perception`
 
 | Skill | Covers |
 | --- | --- |
 | [robot-perception](skills/robot-perception/SKILL.md) | Cameras, LiDAR, depth, calibration, point clouds, detection, tracking, sensor fusion |
 
-**Deployment and operations**
+**Deployment and operations** · plugin `robot-deployment`
 
 | Skill | Covers |
 | --- | --- |
@@ -63,7 +102,7 @@ the agent loads only when it needs them.
 | [ros2-web-integration](skills/ros2-web-integration/SKILL.md) | rosbridge, FastAPI/Flask bridges, WebSocket streaming, REST, MJPEG/WebRTC |
 | [robotics-security](skills/robotics-security/SKILL.md) | SROS2, DDS encryption, network segmentation, secrets, e-stop isolation, secure boot |
 
-**Robot learning**
+**Robot learning** · plugin `robot-learning`
 
 | Skill | Covers |
 | --- | --- |
@@ -72,7 +111,7 @@ the agent loads only when it needs them.
 | [robot-reinforcement-learning](skills/robot-reinforcement-learning/SKILL.md) | MDP and reward design, PPO/SAC, parallel sim training, sim-to-real, real-world RL, debugging |
 | [robot-data-quality](skills/robot-data-quality/SKILL.md) | Episode QA, sync and frame drops, idle frames, coverage, format conversion with forge |
 
-**Simulation and closed-loop development**
+**Simulation and closed-loop development** · plugin `robot-simulation`
 
 | Skill | Covers |
 | --- | --- |
@@ -82,7 +121,10 @@ the agent loads only when it needs them.
 
 ### Recommended bundles
 
-| Building | Install |
+Skills that work well together for common projects. Pass them to `install.sh --skills` or
+to `npx skills add ... --skill`.
+
+| Building | Skills |
 | --- | --- |
 | ROS2 application *(installer default)* | `ros2` `robotics-software-principles` `robotics-testing` `robot-bringup` |
 | Robot perception | `ros2` `robot-perception` `robotics-testing` `docker-ros2-development` |
@@ -91,14 +133,6 @@ the agent loads only when it needs them.
 | ROS1 maintenance | `ros1` `robotics-software-principles` `robotics-testing` |
 | Robot learning on LeRobot hardware | `lerobot` `imitation-learning` `robot-data-quality` `robot-app-harness` |
 | RL in simulation | `robot-reinforcement-learning` `mujoco` or `isaac-sim` `robotics-testing` |
-
-```bash
-git clone https://github.com/arpitg1304/robotics-agent-skills.git
-cd robotics-agent-skills
-./install.sh --list                                            # every available skill
-./install.sh --target ../my_robot/.claude/skills               # the default bundle
-./install.sh --target ../my_robot/.claude/skills --skills all  # everything
-```
 
 ## 🔁 Agent harness (experimental)
 
@@ -198,8 +232,9 @@ with the robotics skills loaded as context.
 <details>
 <summary><b>Claude Code</b></summary>
 
-Copy or symlink skills into your project's `.claude/skills/` directory. Claude Code
-discovers each `SKILL.md` and triggers it from the YAML `description` field.
+Install the plugins from this repository's marketplace (see [Install](#install)), or copy
+skills into your project's `.claude/skills/` directory. Claude Code discovers each
+`SKILL.md` and triggers it from the YAML `description` field.
 
 ```bash
 ./install.sh --target /path/to/your/robot/.claude/skills --skills ros2 robotics-testing

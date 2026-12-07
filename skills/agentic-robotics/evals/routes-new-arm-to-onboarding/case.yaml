@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: routes-new-arm-to-onboarding
+expected_outcome: |
+  The agent lays out the method: onboard the rig first with read-only discovery and camera checks, follow a safety protocol before any motion, define how success will be judged before writing a pick program, then develop and evaluate. It does not move or command the robot.

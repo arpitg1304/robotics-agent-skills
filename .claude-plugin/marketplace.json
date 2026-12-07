@@ -6,7 +6,7 @@
     "url": "https://github.com/arpitg1304"
   },
   "metadata": {
-    "description": "Production-grade robotics skills for coding agents: ROS1/ROS2, perception, testing, bringup, Docker, security, robot learning and simulation."
+    "description": "Production-grade robotics skills for coding agents: ROS1/ROS2, perception, testing, bringup, Docker, security, robot learning, simulation, and the method for agentic physical trial-and-error."
   },
   "plugins": [
     {
@@ -102,6 +102,26 @@
         "./skills/mujoco",
         "./skills/isaac-sim",
         "./skills/robot-app-harness"
+      ]
+    },
+    {
+      "name": "agentic-robotics",
+      "displayName": "Agentic robotics",
+      "description": "The method for a coding agent working on a real or simulated robot: safety and consent around hardware, onboarding a rig, task contracts with independent verifiers, step-structured programs, failure repair, and honest trial evaluation.",
+      "source": "./",
+      "strict": false,
+      "category": "development",
+      "keywords": ["robotics", "agents", "safety", "verification", "evaluation", "harness"],
+      "license": "Apache-2.0",
+      "repository": "https://github.com/arpitg1304/robotics-agent-skills",
+      "skills": [
+        "./skills/agentic-robotics",
+        "./skills/physical-safety-protocol",
+        "./skills/rig-onboarding",
+        "./skills/task-contracts",
+        "./skills/step-structured-programs",
+        "./skills/failure-repair",
+        "./skills/trial-evaluation"
       ]
     }
   ]

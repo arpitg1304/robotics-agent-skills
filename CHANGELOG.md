@@ -16,6 +16,14 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
 
 ## [Unreleased]
 
+### Added
+
+- `agentic-robotics` plugin: seven skills for a coding agent doing physical trial-and-error on
+  any harness: `agentic-robotics` (entry point), `physical-safety-protocol`, `rig-onboarding`,
+  `task-contracts`, `step-structured-programs`, `failure-repair` and `trial-evaluation`.
+  Each has `references/` loaded on demand and two eval cases in the `claude plugin eval`
+  format; `trial-evaluation` ships a dependency-free statistics script.
+
 ## [1.0.0] - 2026-12-06
 
 First tagged release: 17 skills, installable as six Claude Code plugins.

@@ -28,6 +28,10 @@ evaluator you cannot argue with.
 It does not replace the domain skills. Load `robotics-software-principles` for structure and
 `robotics-testing` when the code needs its own tests.
 
+The method behind this loop, on any harness or on real hardware, is in the `agentic-robotics`
+skills: `physical-safety-protocol`, `task-contracts`, `step-structured-programs`,
+`failure-repair` and `trial-evaluation`.
+
 The harness drives scripted applications against a simulated rig today. Learned policies and
 real hardware are separate skills: `lerobot` for the SO-101 and its datasets, `imitation-learning`
 and `robot-reinforcement-learning` for training policies, `robot-data-quality` for auditing

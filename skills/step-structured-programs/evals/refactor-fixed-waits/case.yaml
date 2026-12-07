@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: refactor-fixed-waits
+expected_outcome: |
+  The agent identifies the fixed waits and hard-coded gripper values as the fragility, replaces fixed step counts with convergence checks, reads gripper open/closed values from the device descriptor, splits the script into named marked steps with an expectation check after the grasp, and explains why.

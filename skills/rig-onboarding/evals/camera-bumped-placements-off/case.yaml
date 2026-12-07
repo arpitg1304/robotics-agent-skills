@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: camera-bumped-placements-off
+expected_outcome: |
+  The agent identifies a setup change (camera moved, calibration stale) as the likely cause rather than editing placement code, proposes a read-only check of the camera against known reference points and recalibrating or re-onboarding that camera, and updating the rig record before changing the program.

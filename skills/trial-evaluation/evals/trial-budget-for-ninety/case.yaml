@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: trial-budget-for-ninety
+expected_outcome: |
+  The agent answers with a budget grounded in an interval: about 35 trials with no failures for a 95% Wilson lower bound above 90%, more if any fail (about 53 with one failure); recommends fixing the budget before running and using held-out trials.

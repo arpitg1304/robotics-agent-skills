@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: collision-not-clearance
+expected_outcome: |
+  The agent treats this as a collision in the plan (the open gripper's path or footprint, or the order of operations) and proposes a plan-level fix: pick order, approach direction, opening width, or a clearance computed from measured geometry. If it adjusts clearance, it derives it from geometry and explains why, rather than adding a magic constant.

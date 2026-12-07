@@ -53,3 +53,7 @@ skills/robotics-data-pipelines/
 # Eval artifacts (biased run kept locally, not pushed)
 evals/with-skills-biased/
 evals/AGENT_PROMPT_WITH_SKILLS.md
+
+# Skill eval outputs (claude plugin eval, skill-creator workspaces)
+skills/*/evals/results/
+*-workspace/

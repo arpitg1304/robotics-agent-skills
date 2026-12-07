@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: nine-of-ten-is-not-ninety-percent
+expected_outcome: |
+  The agent explains that 9/10 has a wide interval (about 60% to 98%), so '90% reliable' is not supported; that 7/10 vs 9/10 is not a significant difference without a paired comparison on the same seeds (and even then likely inconclusive); and suggests a scoped claim and, if needed, more trials. It may run the bundled script.

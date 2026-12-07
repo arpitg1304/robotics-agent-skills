@@ -18,11 +18,14 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
 
 ### Added
 
-- `rah live`: run a policy program online against the ARMATURE studio and watch it step by
-  step in a live page (status, inputs, results, checks, tool state and camera keyframes per
-  step; run, pause and single-step controls). New camera rigs give policies RGB-D images with
-  anonymous segments instead of a tracker. `rah.policy` is the client library; a reference
-  camera pick-and-place policy is in `harness/examples/camera_pick_place`.
+- **Policies:** one program format for the harness. A policy is a Python program of named
+  steps using `rah.policy`; the same file runs as a fast batch (`rah run`, `rah verify`, with
+  episodes side by side) and watched step by step (`rah live`: status, inputs, results, checks,
+  tool state and camera keyframes per step, with run, pause and single-step controls).
+- Camera rigs give policies RGB-D images with anonymous segments instead of a tracker; on
+  bench rigs policies read the tracker and need no browser. Reference policies for both are in
+  `harness/examples/`. Batch runs take about 1 s an episode with a tracker and 5 s with
+  cameras.
 - `rah export`: write an episode of a live run as a static replay page. A GitHub Pages site in
   `docs/` hosts a landing page and two replays.
 - `code-as-policy` plugin: ten skills for writing robot behaviour as an executable program of
@@ -37,6 +40,8 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
 
 ### Changed
 
+- `rah init` writes a policy (`policy.py`); `--app` writes the older `run(rig)` app, which
+  `rah run --app` still runs.
 - `rah`: an app that returns before its episode ends with every goal relation holding is now
   reported as `returned_early` instead of the evaluator's label (often `slipped` or
   `off_target`), which pointed at the wrong problem; the summary states the success rule. The

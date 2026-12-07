@@ -95,12 +95,12 @@ run time, give it a fixed budget of calls, ask one yes/no question about one rel
 4. **Group failures by signature** (first failing step, which check, how the episode ended).
    Five trials failing at `grasp` with the same check are one problem; fix that before the
    single odd one.
-5. **Watch the step, not the whole run.** In `rah live`, `--step` starts paused and the page's
+5. **Watch the step, not the whole run.** `rah live policy.py ... --step` starts paused and the page's
    Step button advances one policy step; select a step to see its checks and before/after
    keyframes with the points it drew. Feed yourself numbers and text from the records; a video
    of the whole run carries less.
 
-How to read the files `rah live` writes, with a script: `references/reading-a-run.md`.
+How to read the files a `rah` run writes, with a script: `references/reading-a-run.md`.
 
 ## Checklist
 

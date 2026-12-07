@@ -1,4 +1,4 @@
-# A grasp and place routine with its checks (`rah live`)
+# A grasp and place routine with its checks (`rah` policies)
 
 Each phase is a step; each step says what it expected. `locate` is the perception routine from
 `policy-perception`. Speeds and offsets here are starting points to measure, not answers.

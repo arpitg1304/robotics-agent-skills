@@ -12,7 +12,7 @@ tuned against.
 The first backend is [ARMATURE](https://github.com/arpitg1304/armature), run headlessly.
 
 <p align="center">
-  <img src="../docs/assets/harness-loop.svg" alt="The harness loop: probe, write, run on dev seeds, read the report, fix one thing, then verify on held-out seeds. The app sees only the device bus; the evaluator works on simulator ground truth." width="900">
+  <img src="../docs/assets/harness-loop.svg" alt="The loop: probe the rig, write a policy, run it on dev seeds, read the step records, fix one thing, then verify on held-out seeds. The policy sees only devices; the evaluator works on simulator ground truth." width="900">
 </p>
 
 ## Install
@@ -24,12 +24,13 @@ pip install ./harness            # from a clone of this repository, or:
 pip install "git+https://github.com/arpitg1304/robotics-agent-skills#subdirectory=harness"
 
 rah setup armature               # clones ARMATURE into ~/.cache/robot-harness/armature,
-                                 # runs npm ci, and builds the studio page used by replay
+                                 # runs npm ci, and builds the studio page (for watching,
+                                 # camera rigs and replay)
 rah doctor                       # confirms the backend loads
 ```
 
 `rah setup armature --dir <path>` installs somewhere else (then set `ARMATURE_HOME`), and
-`--no-build` skips the studio build if you do not need replay. An existing checkout works
+`--no-build` skips the studio build if you only use bench rigs in batch runs. An existing checkout works
 too: point `ARMATURE_HOME` at it after running `npm ci` there.
 
 Without installing, `harness/bin/rah` runs the same CLI straight from a checkout.
@@ -38,68 +39,94 @@ Without installing, `harness/bin/rah` runs the same CLI straight from a checkout
 
 Rigs and tasks that ship with the package are referred to by name; `rah list` shows them and
 `rah show rig|task <name>` prints one. A path to your own JSON file works anywhere a name does.
-From the `harness/` directory of a clone, with the reference app:
+A robot program is a **policy**: one Python file that runs three ways. From the `harness/`
+directory of a clone, with the reference policies:
 
 ```bash
 rah list
-rah probe  --rig armature-panda-bench
-rah run    --rig armature-panda-bench --task transfer-blocks --app examples/pick_place/app.py
-rah verify --rig armature-panda-bench --task transfer-blocks --app examples/pick_place/app.py
+rah probe  --rig armature-panda-cameras
+
+# A camera rig: the policy finds the blocks from RGB-D images
+rah run    examples/camera_pick_place/policy.py --rig armature-panda-cameras --task transfer-blocks
+rah live   examples/camera_pick_place/policy.py --rig armature-panda-cameras --task transfer-blocks
+rah verify examples/camera_pick_place/policy.py --rig armature-panda-cameras --task transfer-blocks
+
+# A bench rig: the policy reads an object tracker; no browser needed
+rah run    examples/tracker_pick_place/policy.py --rig armature-panda-bench --task transfer-blocks
 ```
 
-Watch any episode from a run in the ARMATURE studio:
+To have an agent write a policy, install the
+[`code-as-policy`](../skills/code-as-policy/SKILL.md) skills and ask for the task:
 
 ```bash
-rah replay runs/<run-directory>            # first failed episode, or --seed N
+rah init my_policy --rig armature-panda-cameras --task transfer-blocks
+# then, in your agent: "Make my_policy/policy.py solve the task. Use the code-as-policy skill."
 ```
 
-To have an agent write the app instead, install the
-[`robot-app-harness`](../skills/robot-app-harness/SKILL.md) skill and ask for the task:
+## Policies
 
-```bash
-rah init my_app --rig armature-panda-bench --task stack-blocks
-# then, in your agent: "Make my_app/app.py solve the task. Use the robot-app-harness skill."
+```python
+from rah import policy as p
+
+def main(ctx):                                    # ctx.layout: goal, targets, parts
+    with p.step("locate block") as s:             # a named step: marked, recorded, checkable
+        view = p.look("overhead")                 # or p.read("tracker") on a bench rig
+        ...
+        s.check("block found", found)
+    with p.step("grasp block") as s:
+        r = p.close_until_contact()
+        s.require("holding", r["state"]["holding"])
+
+p.run(main)                                       # runs main, then steps until the episode ends
 ```
 
-## Live policies: `rah live`
-
-`rah run` executes an app inside the harness against a device bus with a tracker. `rah live`
-runs a **policy program** as its own process, online, against the ARMATURE studio in a real
-browser, and shows it step by step:
-
-```bash
-rah live --rig armature-panda-cameras --task transfer-blocks examples/camera_pick_place/policy.py
-rah live ... --step policy.py                          # start paused; the page's Step button advances one step
-rah live ... --headless --speed 0 --close policy.py    # batch: dev seeds, no window
-rah live ... --split held_out --headless --speed 0 --close policy.py
-rah live ... --frames --headless --close policy.py && rah export runs/<run> --out replay/   # a static replay page
-```
-
+- **`rah.policy`** (standard library only) has named steps with `check` and `require`,
+  perception helpers (segments, hue matching, back-projection, box fitting, mounted-sensor
+  transforms) and motion primitives the harness executes (`move_to`, `gripper`,
+  `close_until_contact`). API reference:
+  [skills/code-as-policy/references/rah-policy-api.md](../skills/code-as-policy/references/rah-policy-api.md).
+- **`rah run` and `rah verify`** run the seeds as a batch with no window, up to `--jobs`
+  episodes side by side (default 4). **`rah live`** opens a page with the studio on one side
+  and the steps on the other: status, inputs, results, checks, tool state and overhead
+  keyframes before and after, with Run, Pause, Step and speed controls (`--step` starts paused).
 - **Camera rigs** (`armature-panda-cameras`, `armature-so101-cameras`) have an overhead and a
   wrist RGB-D camera and no tracker. `look()` returns RGB, metric depth, calibration and
   class-agnostic segments whose IDs are anonymous and shuffled per episode. Object labels and
   poses in the studio's capture are stripped before the policy sees it.
-- **A policy** uses `rah.policy` (standard library only): named steps with checks
-  (`with p.step("grasp") as s: ... s.require("holding", ...)`), perception helpers
-  (segments, hue matching, back-projection, box fitting) and motion primitives executed by the
-  harness (`move_to`, `gripper`, `close_until_contact`). API reference:
-  [skills/code-as-policy/references/rah-policy-api.md](../skills/code-as-policy/references/rah-policy-api.md).
-- **The live page** has the studio on one side and the steps on the other: status, inputs,
-  results, checks, tool state and overhead keyframes before and after, with points the policy
-  chose to draw. Run, Pause, Step and speed controls.
-- **Each run writes** `steps.jsonl` and keyframes per episode next to the usual report, trace
-  and ledger; reports gain `policy_steps` and `first_failed_step`.
-- **How it works:** the Node bridge stays the authoritative simulator and evaluator. The
-  browser studio re-simulates every action in step with it (the simulator is deterministic per
-  seed), which gives live rendering and camera captures. Needs Chrome and the studio build
-  (`rah setup armature` builds it).
+- **Bench rigs** (`armature-panda-bench`, `armature-so101-bench`) have a tracker that reports in
+  its own mounted frame, below the control rate, with noise.
+- **Each run writes** `steps.jsonl` per episode next to the report, trace and ledger. Reports
+  carry `policy_steps`, `first_failed_step` and `timing`. Keyframes are saved when watching, or
+  with `--keyframes`. `rah export` turns an episode into a static replay page (`--frames` adds
+  the scene animation).
+- **How it works:** the policy is its own process and calls the harness over local HTTP. The
+  Node bridge is the authoritative simulator and evaluator. A browser with the ARMATURE studio
+  joins only when something has to be seen: a person watching, or a camera rig, whose images
+  the studio renders. It re-simulates every action in step with the bridge (the simulator is
+  deterministic per seed). That needs Chrome and the studio build (`rah setup armature`).
 
-The reference policy passes 5/5 dev and 10/10 held-out seeds on `armature-panda-cameras` /
-`transfer-blocks`, with position claims within about 1 mm of ground truth. It was written for
-the Panda: run unchanged on the SO-101 it fails at its first step (its parking pose is out of
-that arm's reach), which the exported
+How long runs take (an M-series laptop, the reference policies, `transfer-blocks`):
+
+| | Per episode | Five dev seeds | Ten held-out seeds |
+| --- | --- | --- | --- |
+| Bench rig, `rah run` (no browser) | about 1 s | 5 s | 8 s |
+| Camera rig, `rah run` (headless browser) | about 5 s | 13 s | 19 s |
+| `rah live` at 1x speed | real time: about 50 s | | |
+
+The reference policies were written for the Panda. The camera policy passes 5/5 dev and 10/10
+held-out seeds on `armature-panda-cameras`, with position claims within about 1 mm of ground
+truth; the tracker policy passes 5/5 and 10/10 on `armature-panda-bench`. Run unchanged on the
+SO-101 they fail (the tracker policy scores 0/10 held-out; the camera policy's parking pose is
+out of that arm's reach, as the exported
 [replay](https://arpitg1304.github.io/robotics-agent-skills/replays/so101-transfer-blocks-untuned/)
-shows.
+shows).
+
+### The older app format
+
+Before policies, a program was an app: a file defining `run(rig)` against the raw device bus
+(`rig.read`, `rig.write`, `rig.call`, `rig.step`, `rig.mark`, `rig.claim`), run inside the
+harness. It still works (`rah run --app examples/pick_place/app.py ...`, `rah init --app`). New
+programs should be policies.
 
 ## Commands
 
@@ -110,12 +137,12 @@ shows.
 | `rah list` | Built-in rigs and tasks |
 | `rah show rig\|task <ref>` | Print a manifest as JSON |
 | `rah probe --rig <ref>` | Device descriptors for a rig |
-| `rah init <dir> --rig <ref> --task <ref>` | Create `app.py` and `LESSONS.md` in a workspace |
-| `rah run ...` | Run an app on the task's dev seeds (or `--seeds`) |
-| `rah verify ...` | Acceptance run on the held-out seeds |
-| `rah live <policy.py> ...` | Run a policy program online, step by step in a live page |
-| `rah export <run-dir> --out <dir>` | Write one episode of a live run as a static replay page |
-| `rah replay <run-dir>` | Re-simulate an episode in the ARMATURE studio |
+| `rah init <dir> --rig <ref> --task <ref>` | Create `policy.py` and `LESSONS.md` in a workspace |
+| `rah run <program> ...` | Run a policy (or an older app) on the task's dev seeds (or `--seeds`), as a fast batch |
+| `rah verify <program> ...` | Acceptance run on the held-out seeds |
+| `rah live <policy.py> ...` | Watch a policy run, step by step in a live page |
+| `rah export <run-dir> --out <dir>` | Write one episode of a policy run as a static replay page |
+| `rah replay <run-dir>` | Re-simulate any recorded episode in the ARMATURE studio, next to its event timeline |
 
 ## How it fits together
 
@@ -247,10 +274,8 @@ bridge loads it at run time from your own checkout; no ARMATURE code is included
 
 ## Not built yet
 
-- **Realistic sensing.** `rah live` cameras are ideal: no noise, perfect segmentation. Real
+- **Realistic sensing.** The cameras are ideal: no noise, perfect segmentation. Real
   detectors and segmenters, sensor noise and a collision-aware planner are not included.
-- **Faster live runs.** The browser mirror makes a live episode take tens of seconds; episodes
-  run one at a time.
 - **Robustness sweeps.** Friction, mass and sensor-noise variation as a second gate.
 - **More goal relations and tasks.** Insertion, sorting, containment.
 - **Parallel agents.** One simulator process per worktree, results merged through git.

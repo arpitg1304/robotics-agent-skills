@@ -1,7 +1,17 @@
 # `rah.policy` reference
 
-A policy is a Python program run by `rah live`. It talks to the harness, which owns the
+A policy is a Python program run by `rah`. It talks to the harness, which owns the
 simulator, inverse kinematics, limits, safety and the evaluator. Standard library only.
+
+```bash
+rah run    policy.py --rig <rig> --task <task>     # dev seeds, fast, no window
+rah live   policy.py --rig <rig> --task <task>     # watched step by step in a browser page
+rah verify policy.py --rig <rig> --task <task>     # held-out seeds
+```
+
+The same file runs all three ways and on both kinds of rig: bench rigs with a tracker (no
+browser needed, about a second per episode) and camera rigs (a headless browser renders the
+images, a few seconds per episode).
 
 ## Lifecycle
 
@@ -56,6 +66,16 @@ after. `StepFailed` propagates: catch it where you have a recovery, otherwise th
 
 World frame: +Y up, bench top at y = 0, metres.
 
+On bench rigs there are no cameras; perception is the tracker:
+
+| Call | Returns |
+| --- | --- |
+| `p.read("tracker")` | `{stamp, frame, objects: [{id, class, position, orientation}]}` in the tracker's own frame. It updates below the control rate: compare `stamp` to tell a fresh sample. |
+| `p.mount_to_world(ctx.devices["tracker"]["mount"], position)` | That position in the world frame |
+| `p.read("arm")`, `p.read("gripper")` | Raw device samples (`p.state()` is usually enough) |
+
+A part's `tracker_id` is in `ctx.part(name)` on bench rigs only.
+
 ## Motion
 
 | Call | Does |
@@ -71,22 +91,25 @@ A large `ik_residual_max_m` means the target was out of reach: the arm went some
 ## What a run writes
 
 ```text
-runs/<run>/report.json                 per-episode outcome, goal relations, beliefs, policy_steps, first_failed_step
-runs/<run>/episode-<seed>/steps.jsonl  one record per step: inputs, result, checks, begin/end state, keyframes
-runs/<run>/episode-<seed>/keyframes/   overhead PNG before and after each step
+runs/<run>/report.json                 per-episode outcome, goal relations, beliefs, policy_steps, first_failed_step, timing
+runs/<run>/episode-<seed>/steps.jsonl  one record per step: inputs, result, checks, begin/end state
+runs/<run>/episode-<seed>/keyframes/   overhead PNG before and after each step (when keyframes are on)
 runs/<run>/episode-<seed>/trace.jsonl  joint, tool and object positions through the episode (developer only)
 runs/<run>/episode-<seed>/policy.log   the policy's stdout and stderr
 runs/ledger.jsonl                      every run: code digest, note, per-seed outcomes
 ```
 
-Read `first_failed_step` and that step's record first. `rah replay runs/<run>` re-simulates an
-episode afterwards.
+Read `first_failed_step` and that step's record first.
 
 ## Options
 
-`--step` starts paused (the page's Step button advances one policy step), `--speed` sets
-playback (0 = as fast as possible), `--headless` runs without a window, `--record DIR` saves
-screenshots of the page, `--seeds` and `--split` choose trials, `--note` goes to the ledger.
+- `rah run` / `rah verify`: `--seeds` (run only), `--jobs N` (episodes side by side, default 4),
+  `--keyframes` (camera rigs: save a camera image around every step; slower), `--frames` (save
+  scene frames so `rah export` can animate), `--note` (goes to the ledger), `--timeout`.
+- `rah live`: keyframes are on. `--step` starts paused (the page's Step button advances one
+  policy step), `--speed` sets playback (0 = as fast as possible), `--seeds` and `--split`
+  choose trials, `--headless` and `--record DIR` are for recording without a window.
+- `rah export runs/<run> --out <dir>` writes one episode as a static replay page.
 
 The simulator is ARMATURE: velocity-limited kinematic servos, approximate collision, ideal
 pinhole RGB-D with perfect class-agnostic segmentation. Passing here shows the logic is sound,

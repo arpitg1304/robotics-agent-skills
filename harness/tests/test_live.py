@@ -28,8 +28,10 @@ sys.path.insert(0, str(HARNESS))
 from rah import policy as p  # noqa: E402
 from rah.backend import BackendError, resolve_armature_home  # noqa: E402
 from rah.live.camera import decode_capture, png_pixels  # noqa: E402
-from rah.live.session import STUDIO_BUILD, LiveSession, run_live  # noqa: E402
+from rah.cli import main as rah_main  # noqa: E402
+from rah.live.session import STUDIO_BUILD, LiveSession, run_policy  # noqa: E402
 from rah.rig import load_rig, load_task  # noqa: E402
+from rah.runner import is_policy_program  # noqa: E402
 
 
 def make_png(width, height, rgb):
@@ -131,6 +133,13 @@ class PolicyHelperTests(unittest.TestCase):
         view = make_view(3, 1, [1, 2, 10], [(0, 0, 0)] * 3)
         self.assertEqual([s.id for s in p.objects(view, min_pixels=1)], [10])
 
+    def test_mount_to_world_matches_the_descriptor_convention(self):
+        # A sensor 1 m up, pitched 90 degrees about Y: its +X axis points down in the world.
+        world = p.mount_to_world({"xyz": [0, 0, 1], "rpy": [0, math.pi / 2, 0]}, [0.25, 0, 0])
+        for got, want in zip(world, [0, 0, 0.75]):
+            self.assertAlmostEqual(got, want)
+        self.assertEqual(p.mount_to_world({}, [1, 2, 3]), [1, 2, 3])
+
     def test_fit_box_and_top_points(self):
         box = p.fit_box([[0, 0, 0], [0.04, 0.02, 0.04], [0.02, 0.01, 0.02]], trim=0)
         self.assertEqual(box.centre, [0.02, 0.01, 0.02])
@@ -197,6 +206,114 @@ class ExportTests(unittest.TestCase):
                 export(run, Path(tmp) / "site", seed=3)
 
 
+TRACKER_POLICY = '''
+from rah import policy as p
+
+def main(ctx):
+    tracker = ctx.devices["tracker"]
+    with p.step("read tracker") as s:
+        sample = p.read("tracker")
+        world = p.mount_to_world(tracker["mount"], sample["objects"][0]["position"])
+        p.claim("object_position", id=0, position=world)
+        s.result["world"] = world
+        s.check("on the bench", abs(world[1] - 0.02) < 0.01, y=world[1])
+    with p.step("move") as s:
+        r = p.move_to([world[0], ctx.layout["clearance_height_m"], world[2]])
+        s.require("converged", r["converged"], error_m=r["error_m"])
+
+p.run(main)
+'''
+
+
+def quiet_rah(*argv):
+    """Run the CLI without its output cluttering the test log."""
+    import contextlib
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        return rah_main(list(argv))
+
+
+def bridge_available():
+    try:
+        resolve_armature_home()
+    except BackendError:
+        return False
+    return bool(shutil.which("node"))
+
+
+class ProgramKindTests(unittest.TestCase):
+    def test_policies_are_told_from_apps_by_their_import(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cases = {
+                "from rah import policy as p\np.run(lambda ctx: None)\n": True,
+                "import rah.policy\n": True,
+                "from rah.policy import step\n": True,
+                "def run(rig):\n    rig.step(1)\n": False,
+                "from rah import Rig\ndef run(rig): pass\n": False,
+                "def broken(:\n": False,
+            }
+            for i, (source, expected) in enumerate(cases.items()):
+                path = Path(tmp) / f"program{i}.py"
+                path.write_text(source)
+                self.assertEqual(is_policy_program(path), expected, source)
+
+    def test_init_writes_a_policy_by_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(quiet_rah("init", f"{tmp}/a", "--rig", "armature-panda-bench", "--task", "stack-blocks"), 0)
+            self.assertTrue(is_policy_program(Path(tmp) / "a" / "policy.py"))
+            compile((Path(tmp) / "a" / "policy.py").read_text(), "policy.py", "exec")
+            self.assertEqual(quiet_rah("init", f"{tmp}/b", "--rig", "armature-panda-bench", "--task", "stack-blocks",
+                                       "--app"), 0)
+            self.assertFalse(is_policy_program(Path(tmp) / "b" / "app.py"))
+
+
+@unittest.skipUnless(bridge_available(), "needs an ARMATURE checkout (set ARMATURE_HOME) and Node.js")
+class BatchPolicyTests(unittest.TestCase):
+    """Policies in batch mode on a tracker rig: no browser, so this runs wherever the bridge does."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.policy = self.tmp / "policy.py"
+        self.policy.write_text(TRACKER_POLICY)
+        self.rig = load_rig("armature-panda-bench")
+        self.task = load_task("transfer-blocks")
+
+    def test_policy_runs_without_a_browser_and_in_parallel(self):
+        summary = run_policy(self.rig, self.task, str(self.policy), [3, 1, 2], self.tmp / "runs" / "one",
+                             headless=True, speed=0, step_mode=False, timeout_s=60, split="dev", note="t",
+                             keep_open=False, jobs=3)
+        self.assertEqual(summary["mode"], "batch")
+        self.assertEqual([e["seed"] for e in summary["episodes"]], [3, 1, 2])  # the order asked for
+        for episode in summary["episodes"]:
+            self.assertEqual([s["status"] for s in episode["policy_steps"]], ["ok", "ok"])
+            self.assertEqual(episode["beliefs"]["wrong"], 0)
+            self.assertLess(episode["beliefs"]["max_position_error_m"], 0.005)
+            self.assertNotIn("capture_calls", episode["timing"])  # nothing was rendered
+            steps = (self.tmp / "runs" / "one" / f"episode-{episode['seed']}" / "steps.jsonl").read_text()
+            self.assertIn("read tracker", steps)
+        self.assertEqual(len((self.tmp / "runs" / "ledger.jsonl").read_text().splitlines()), 1)
+
+    def test_rah_run_takes_a_policy_as_its_program(self):
+        code = quiet_rah("run", str(self.policy), "--rig", "armature-panda-bench", "--task", "transfer-blocks",
+                         "--seeds", "1", "--out", str(self.tmp / "runs" / "cli"))
+        report = json.loads((self.tmp / "runs" / "cli" / "report.json").read_text())
+        self.assertEqual(code, 1)  # the test policy moves but does not solve the task
+        self.assertEqual(report["mode"], "batch")
+        self.assertEqual(report["episodes"][0]["first_failed_step"], None)
+
+    def test_camera_look_is_refused_on_a_rig_without_cameras(self):
+        self.policy.write_text("from rah import policy as p\n"
+                               "def main(ctx):\n"
+                               "    with p.step('look'):\n"
+                               "        p.look('overhead')\n"
+                               "p.run(main)\n")
+        summary = run_policy(self.rig, self.task, str(self.policy), [1], self.tmp / "runs" / "two", headless=True,
+                             speed=0, step_mode=False, timeout_s=60, split="dev", note="t", keep_open=False)
+        step = summary["episodes"][0]["policy_steps"][0]
+        self.assertEqual(step["status"], "error")
+        self.assertIn("no cameras", summary["episodes"][0]["app_error"])
+
+
 def live_available():
     try:
         home = resolve_armature_home()
@@ -239,17 +356,18 @@ class LiveEndToEndTests(unittest.TestCase):
 
     def run_live(self, **kwargs):
         try:
-            return run_live(self.rig, self.task, str(self.policy), [1], self.tmp / "runs" / "one", headless=True,
-                            speed=0, timeout_s=120, split="dev", note="test", keep_open=False, **kwargs)
+            return run_policy(self.rig, self.task, str(self.policy), [1], self.tmp / "runs" / "one", headless=True,
+                              speed=0, timeout_s=120, split="dev", note="test", keep_open=False, **kwargs)
         except BackendError as error:
             if "did not connect" in str(error):
                 self.skipTest(f"no usable Chrome: {error}")
             raise
 
     def test_policy_runs_online_with_camera_perception_and_recorded_steps(self):
-        summary = self.run_live(step_mode=False)
+        summary = self.run_live(step_mode=False, keyframes=True)
         report = summary["episodes"][0]
-        self.assertEqual(summary["mode"], "live")
+        self.assertEqual(summary["mode"], "batch")
+        self.assertGreater(report["timing"]["capture_calls"], 2)
         self.assertEqual([s["name"] for s in report["policy_steps"]], ["look", "fail on purpose"])
         self.assertEqual(report["policy_steps"][1]["status"], "failed")
         self.assertEqual(report["first_failed_step"], "fail on purpose")
@@ -265,7 +383,7 @@ class LiveEndToEndTests(unittest.TestCase):
         for key in ("keyframe_before", "keyframe_after"):
             self.assertTrue((self.tmp / "runs" / "one" / look[key]["file"]).stat().st_size > 1000)
         ledger = json.loads((self.tmp / "runs" / "ledger.jsonl").read_text().splitlines()[-1])
-        self.assertEqual(ledger["mode"], "live")
+        self.assertEqual(ledger["mode"], "batch")
 
     def test_step_mode_holds_each_step_until_released(self):
         session = LiveSession(self.rig, self.task, self.tmp / "runs" / "two", headless=True, speed=0, step_mode=True)

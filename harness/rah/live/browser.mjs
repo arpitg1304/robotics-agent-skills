@@ -12,7 +12,14 @@ const headless = mode === "headless";
 const browser = await chromium.launch({
   channel: process.env.RAH_BROWSER_CHANNEL || "chrome",
   headless,
-  args: headless ? [] : ["--window-size=1600,960"],
+  // Chrome slows timers to one per second in pages it treats as hidden or occluded, which a
+  // headless page, or a window behind other windows, is. The run must not depend on that.
+  args: [
+    "--disable-background-timer-throttling",
+    "--disable-renderer-backgrounding",
+    "--disable-backgrounding-occluded-windows",
+    ...(headless ? [] : ["--window-size=1600,960"]),
+  ],
 });
 const page = await browser.newPage({ viewport: headless ? { width: 1600, height: 960 } : null });
 page.on("pageerror", (error) => process.stderr.write(`page error: ${error.message}\n`));

@@ -9,7 +9,7 @@ description: >
   object is the red one", "get the pose from the depth image", wrong or jittery object
   positions, grasps that miss by a constant offset, an arm blocking the camera, or wiring
   Grounding DINO, SAM, depth and pose estimators into a manipulation policy. Covers simulated
-  RGB-D (rah live) and real perception stacks.
+  RGB-D (rah camera rigs) and real perception stacks.
 ---
 
 # Policy Perception
@@ -56,7 +56,7 @@ look ──> segment ──> identify ──> back-project ──> clean ──>
    (`step-structured-programs`). A wrong claim with a failing grasp is a perception bug; a
    right claim with a failing grasp is not.
 
-Code for each stage on `rah live`, and the mistakes each one prevents:
+Code for each stage on `rah` camera rigs, and the mistakes each one prevents:
 `references/pipeline-on-rah.md`.
 
 ## "Not found" is a result

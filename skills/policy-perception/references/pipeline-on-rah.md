@@ -1,4 +1,4 @@
-# The perception pipeline on `rah live`
+# The perception pipeline on `rah` camera rigs
 
 Camera rigs (`armature-panda-cameras`, `armature-so101-cameras`) have an `overhead` and a
 `wrist` RGB-D camera and no tracker. `p.look()` returns the image, metric depth, calibration

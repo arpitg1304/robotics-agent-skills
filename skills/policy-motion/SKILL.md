@@ -86,7 +86,7 @@ height). A bigger clearance constant or a retry fails on the next layout.
 | Waypoint lists | The path matters (around an obstacle, along an edge) |
 | Joint targets per tick | Only inside a driver or a primitive, never in task logic |
 
-Mapping to `rah live`, MoveIt, cuRobo and simple controllers: `references/stacks.md`. A grasp
+Mapping to `rah`, MoveIt, cuRobo and simple controllers: `references/stacks.md`. A grasp
 and place routine with every check: `references/pick-and-place.md`.
 
 ## Checklist

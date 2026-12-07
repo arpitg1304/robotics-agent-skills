@@ -1,7 +1,9 @@
 """Client library for policies run with `rah live`.
 
 A policy is a program of named steps. Each step perceives, acts or checks, and says what it
-expected; the harness records the state and camera keyframes around it and shows it live.
+expected; the harness records the state around it. The same program runs in fast batches
+(`rah run`, `rah verify`) and watched step by step (`rah live`), on rigs with cameras or with
+a tracker.
 
     from rah import policy as p
 
@@ -48,7 +50,7 @@ _URL = os.environ.get("RAH_LIVE_URL")
 
 def _call(op: str, **args):
     if not _URL:
-        raise RuntimeError("Run this policy with `rah live --rig ... --task ... policy.py`.")
+        raise RuntimeError("Run this policy with `rah run policy.py --rig ... --task ...` (or `rah live`).")
     request = urllib.request.Request(
         _URL + "/api/policy", data=json.dumps({"op": op, "args": args}).encode(),
         headers={"Content-Type": "application/json"},
@@ -187,6 +189,25 @@ def close_until_contact(increment: float = 0.004, extra: float = 0.0, limit=None
 
 def wait(seconds: float) -> dict:
     return _call("wait", seconds=seconds)
+
+
+def read(device: str) -> dict:
+    """Latest sample from a device on the rig's bus, such as "tracker", "arm" or "gripper".
+    Slow sensors return held samples: compare `stamp` to tell a fresh one."""
+    return _call("read", device=device)
+
+
+def mount_to_world(mount: dict, point) -> list[float]:
+    """Transform a point from a mounted sensor's frame to the world, using the `mount` in the
+    device's descriptor ({"xyz": [...], "rpy": [...]}, rotation applied Z-Y-X)."""
+    (cr, sr), (cp, sp), (cy, sy) = ((math.cos(a), math.sin(a)) for a in mount.get("rpy", [0, 0, 0]))
+    rotation = [
+        [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
+        [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
+        [-sp, cp * sr, cp * cr],
+    ]
+    origin = mount.get("xyz", [0, 0, 0])
+    return [sum(rotation[i][j] * point[j] for j in range(3)) + origin[i] for i in range(3)]
 
 
 def claim(kind: str, **fields) -> None:

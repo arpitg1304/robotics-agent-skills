@@ -14,16 +14,16 @@ from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .backend import HARNESS_DIR, BackendError, resolve_armature_home
+from .backend import PACKAGE_DIR, BackendError, resolve_armature_home
 
-VIEWER = HARNESS_DIR / "viewer" / "index.html"
+VIEWER = PACKAGE_DIR / "viewer" / "index.html"
 STUDIO_BUILD = Path("dist") / "robotics-arm-studio.html"
 
 
 def find_studio(configured: str | None = None) -> Path:
     studio = resolve_armature_home(configured) / STUDIO_BUILD
     if not studio.is_file():
-        raise BackendError(f"{studio} not found. Run `npm run build` in the ARMATURE checkout.")
+        raise BackendError(f"{studio} not found. Run `rah setup armature`, or `npm run build` in the ARMATURE checkout.")
     return studio
 
 

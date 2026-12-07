@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="540" viewBox="0 0 1000 540" role="img" aria-labelledby="title desc">
+  <title id="title">The robot app harness loop</title>
+  <desc id="desc">An agent probes the rig, writes app.py, runs it on dev seeds in simulation, reads the report and fixes one thing at a time, then verifies on held-out seeds. The app only sees the device bus; the evaluator works on simulator ground truth that only the developer sees.</desc>
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }
+      .h1 { font-size: 22px; font-weight: 700; fill: #e6edf3; }
+      .sub { font-size: 14px; fill: #8b949e; }
+      .step { font-size: 15px; font-weight: 700; fill: #e6edf3; letter-spacing: 0.04em; }
+      .num { font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .cmd { font-size: 13px; fill: #58a6ff; }
+      .body { font-size: 12px; fill: #8b949e; }
+      .label { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; }
+      .key { font-size: 13px; font-weight: 600; fill: #e6edf3; }
+      .note { font-size: 12.5px; fill: #8b949e; }
+      .node { fill: #161b22; stroke: #30363d; stroke-width: 1.2; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6e7681"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d29922"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#3fb950"/>
+    </marker>
+  </defs>
+
+  <!-- Card -->
+  <rect x="0.5" y="0.5" width="999" height="539" rx="14" fill="#0d1117" stroke="#30363d"/>
+
+  <text x="36" y="50" class="sans h1">The harness loop</text>
+  <text x="36" y="74" class="sans sub">The agent writes the code. The simulator decides whether it works.</text>
+
+  <!-- Step 1: probe -->
+  <g transform="translate(36,104)">
+    <rect class="node" width="164" height="104" rx="10"/>
+    <circle cx="22" cy="22" r="11" fill="#1f6feb"/>
+    <text x="22" y="26" text-anchor="middle" class="sans num">1</text>
+    <text x="40" y="27" class="sans step">PROBE</text>
+    <text x="14" y="52" class="mono cmd">rah probe</text>
+    <text x="14" y="74" class="sans body">Read every device: units,</text>
+    <text x="14" y="90" class="sans body">frames, rates, limits</text>
+  </g>
+
+  <!-- Step 2: write -->
+  <g transform="translate(226,104)">
+    <rect class="node" width="164" height="104" rx="10"/>
+    <circle cx="22" cy="22" r="11" fill="#1f6feb"/>
+    <text x="22" y="26" text-anchor="middle" class="sans num">2</text>
+    <text x="40" y="27" class="sans step">WRITE</text>
+    <text x="14" y="52" class="mono cmd">app.py</text>
+    <text x="14" y="74" class="sans body">A driver per device, task</text>
+    <text x="14" y="90" class="sans body">logic on top of run(rig)</text>
+  </g>
+
+  <!-- Step 3: run -->
+  <g transform="translate(416,104)">
+    <rect class="node" width="164" height="104" rx="10"/>
+    <circle cx="22" cy="22" r="11" fill="#1f6feb"/>
+    <text x="22" y="26" text-anchor="middle" class="sans num">3</text>
+    <text x="40" y="27" class="sans step">RUN</text>
+    <text x="14" y="52" class="mono cmd">rah run</text>
+    <text x="14" y="74" class="sans body">Dev seeds, headless</text>
+    <text x="14" y="90" class="sans body">simulation</text>
+  </g>
+
+  <!-- Step 4: read -->
+  <g transform="translate(606,104)">
+    <rect class="node" width="164" height="104" rx="10"/>
+    <circle cx="22" cy="22" r="11" fill="#1f6feb"/>
+    <text x="22" y="26" text-anchor="middle" class="sans num">4</text>
+    <text x="40" y="27" class="sans step">READ</text>
+    <text x="14" y="52" class="mono cmd">report.json</text>
+    <text x="14" y="74" class="sans body">Outcome, stage progress,</text>
+    <text x="14" y="90" class="sans body">timeline, belief check</text>
+  </g>
+
+  <!-- Step 5: verify -->
+  <text x="878" y="96" text-anchor="middle" class="sans label" fill="#3fb950">ACCEPTANCE GATE</text>
+  <g transform="translate(796,104)">
+    <rect width="164" height="104" rx="10" fill="#0f2a1a" stroke="#3fb950" stroke-width="1.4"/>
+    <circle cx="22" cy="22" r="11" fill="#238636"/>
+    <text x="22" y="26" text-anchor="middle" class="sans num">5</text>
+    <text x="40" y="27" class="sans step">VERIFY</text>
+    <text x="14" y="52" class="mono cmd" style="fill:#3fb950">rah verify</text>
+    <text x="14" y="74" class="sans body">Held-out seeds the app</text>
+    <text x="14" y="90" class="sans body">was never tuned against</text>
+  </g>
+
+  <!-- Forward arrows -->
+  <line x1="202" y1="156" x2="222" y2="156" stroke="#6e7681" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="392" y1="156" x2="412" y2="156" stroke="#6e7681" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="582" y1="156" x2="602" y2="156" stroke="#6e7681" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="772" y1="156" x2="792" y2="156" stroke="#3fb950" stroke-width="2" marker-end="url(#arrow-green)"/>
+
+  <!-- Loop back: read -> write -->
+  <path d="M688,210 L688,240 Q688,250 678,250 L318,250 Q308,250 308,240 L308,214" fill="none" stroke="#d29922" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow-amber)"/>
+  <rect x="398" y="238" width="200" height="24" rx="12" fill="#0d1117"/>
+  <text x="498" y="255" text-anchor="middle" class="sans note" style="fill:#d29922;font-weight:600">fix one thing, rerun, compare</text>
+  <text x="498" y="280" text-anchor="middle" class="sans note">Every attempt goes to the ledger with a hash of the code that produced it.</text>
+
+  <!-- Boundary: what the app sees -->
+  <text x="36" y="326" class="sans label" fill="#58a6ff">WHAT THE APP SEES</text>
+  <g transform="translate(36,338)">
+    <rect width="420" height="170" rx="10" fill="#0c1d33" stroke="#1f6feb" stroke-opacity="0.7"/>
+    <text x="18" y="30" class="sans key">A device bus, not a simulator API</text>
+
+    <rect x="18" y="46" width="72" height="24" rx="6" fill="#1f6feb" fill-opacity="0.22"/>
+    <text x="54" y="63" text-anchor="middle" class="mono cmd">arm</text>
+    <text x="104" y="63" class="sans note">joint targets plus a controller IK service</text>
+
+    <rect x="18" y="82" width="72" height="24" rx="6" fill="#1f6feb" fill-opacity="0.22"/>
+    <text x="54" y="99" text-anchor="middle" class="mono cmd">gripper</text>
+    <text x="104" y="99" class="sans note">open and close, with contact sensing</text>
+
+    <rect x="18" y="118" width="72" height="24" rx="6" fill="#1f6feb" fill-opacity="0.22"/>
+    <text x="54" y="135" text-anchor="middle" class="mono cmd">tracker</text>
+    <text x="104" y="135" class="sans note">in its own mounted frame, below the</text>
+    <text x="104" y="152" class="sans note">control rate, with noise</text>
+  </g>
+
+  <!-- Process boundary -->
+  <line x1="500" y1="318" x2="500" y2="516" stroke="#30363d" stroke-width="2" stroke-dasharray="4 6"/>
+  <rect x="462" y="408" width="76" height="30" rx="15" fill="#161b22" stroke="#30363d"/>
+  <text x="500" y="427" text-anchor="middle" class="mono" style="font-size:11px;fill:#8b949e">JSON lines</text>
+
+  <!-- Boundary: what only the developer sees -->
+  <text x="544" y="326" class="sans label" fill="#a371f7">ONLY THE DEVELOPER SEES</text>
+  <g transform="translate(544,338)">
+    <rect width="420" height="170" rx="10" fill="#1d1530" stroke="#8957e5" stroke-opacity="0.7"/>
+    <text x="18" y="30" class="sans key">An evaluator working on simulator ground truth</text>
+
+    <circle cx="26" cy="58" r="3.5" fill="#a371f7"/>
+    <text x="38" y="62" class="sans note"><tspan style="fill:#e6edf3">Goal relations</tspan><tspan dx="8">at(object_0, target_2), on(...)</tspan></text>
+    <circle cx="26" cy="86" r="3.5" fill="#a371f7"/>
+    <text x="38" y="90" class="sans note"><tspan style="fill:#e6edf3">Stage progress</tspan><tspan dx="8">grasped, lifted, placed</tspan></text>
+    <circle cx="26" cy="114" r="3.5" fill="#a371f7"/>
+    <text x="38" y="118" class="sans note"><tspan style="fill:#e6edf3">Belief check</tspan><tspan dx="8">the app's claims vs the truth</tspan></text>
+    <circle cx="26" cy="142" r="3.5" fill="#a371f7"/>
+    <text x="38" y="146" class="sans note"><tspan style="fill:#e6edf3">Safety envelope</tspan><tspan dx="8">leaving it ends the episode</tspan></text>
+  </g>
+</svg>

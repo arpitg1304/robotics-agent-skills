@@ -28,7 +28,9 @@ examples: `references/contract-template.md`.
 
 1. **Instruction:** the request in the user's words.
 2. **Goal relations:** the end state as checkable relations between named things, not as a
-   motion. `on(block_red, target_x)`, `in(tube_3, rack_slot_b2)`, `gripper_open`,
+   motion. If the harness already defines the goal and scores it, copy its relations once you
+   have seen them (print them before moving anything) rather than restating them from the
+   instruction. `on(block_red, target_x)`, `in(tube_3, rack_slot_b2)`, `gripper_open`,
    `arm_at(home, tol=0.02 rad)`. Include tolerances ("centre within 15 mm of the X", "upright
    within 10°") and whether the objects must be at rest.
 3. **Verifier:** what decides each relation, and with what known error. Options, from most to

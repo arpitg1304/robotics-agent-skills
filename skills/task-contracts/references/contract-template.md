@@ -95,9 +95,12 @@ trials:
 
 ## Example: simulation with ground truth (rah)
 
-In `rah`, a task manifest already is most of a contract: `instruction`, goal relations
-(`at(object_0,target_2)`, `on(object_2,object_1)`), dev and held-out seeds, a step budget, and an
-evaluator on simulator ground truth that the app cannot see. Read it with
-`rah show task <name>`. What is left to write down is what the manifest does not say: how
-unknowns would arise (they don't in simulation), and the acceptance bar agreed with the user
-("at least 9 of 10 held-out seeds").
+In `rah`, a task plus its evaluator is most of a contract: an instruction, goal relations, dev
+and held-out seeds, a step budget, and an evaluator on simulator ground truth that the app
+cannot see. `rah show task <name>` prints the manifest, but goal relations appear there only
+when the task defines its own; otherwise the evaluator's built-in goal applies. Either way the
+goal the run is scored on, with the targets, is in `rig.task["layout"]["goal"]` at run time.
+Print it in a first run that moves nothing, and copy it into the contract as seen. Do not guess
+its form. What is left to write down is what the harness does not say: how unknowns would arise
+(they don't in simulation), and the acceptance bar agreed with the user ("at least 9 of 10
+held-out seeds").

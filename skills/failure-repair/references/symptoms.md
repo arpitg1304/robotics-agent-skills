@@ -27,8 +27,9 @@ Start from the earliest failing step. These are starting hypotheses, each to be 
 | Symptom | Likely cause | Cheap test |
 | --- | --- | --- |
 | Never grasped, small belief error | Grasp height, jaw opening, or closing before the tool converged | Tool-to-object offset in the object's frame at grasp |
-| Grasped, then slipped while lifting | Lifted before the grip settled; grasp too high on the part | Grip signal over time after closing |
-| Slipped during carry | Carry too fast or too long; part off-centre in the jaws | In-hand offset at lift vs at release |
+| Grasped, then slipped while lifting | Lifted before the grip settled; grip force wrong (too hard can squeeze the part out, too soft lets it slide); grasp height | Grip signal over time after closing; in-hand offset right after lifting |
+| Slipped or drifted during carry | Grip force (how far the jaws close past first contact); carry distance or time; part off-centre | In-hand offset per mm moved and per second at rest, at two closing targets either side of the current one |
+| Part drifts in the jaws and arrives above or below its measured height | Jaws commanded well past first contact (squeezing the part, which a simulator may resolve as drift); hold time | Find the jaw position at first contact; compare drift at small offsets past it |
 | Placement off by a constant amount | Part sits off-centre in the fingers | Measure the part in hand before lowering; compensate |
 | Placement off in random directions | Position estimate noise; release while still moving | Repeat locate; check speed at release |
 | Part bounced or tipped on release | Released too high or while moving | Height above the surface at release |
@@ -39,7 +40,7 @@ Start from the earliest failing step. These are starting hypotheses, each to be 
 | --- | --- | --- |
 | A placed part moved during a later step | Open gripper or carried part swept over it | Place far parts first; approach from the free side; carry height from measured geometry |
 | Two parts knocked together at pick | Jaw footprint wider than the gap between parts | Approach angle, narrower opening, or pick order |
-| Stack toppled | Placed off-centre on the part below; released while moving | Measure in hand; slow final descent; settle before release |
+| Stack toppled | Placed off-centre on the part below; the held part drifted and arrived high or low; released while moving | Compare the in-hand offset at lift with the one just before release first. Slowing the descent lengthens the hold, which makes drift worse |
 
 ## Hardware-only
 

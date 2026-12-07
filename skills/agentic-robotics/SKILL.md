@@ -28,6 +28,9 @@ works. The method below is how an agent turns a request into a robot skill.
 
 ## Which skill, when
 
+Load each skill when you reach its phase, not all at once: they are written to be read at the
+moment they apply, and reading them all up front costs context on every turn.
+
 | Phase | Load | Because |
 | --- | --- | --- |
 | Anything will move real hardware | `physical-safety-protocol` | Consent, small first motions, stopping first. Load it before any other skill on a real robot. |

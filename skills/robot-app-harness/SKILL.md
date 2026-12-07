@@ -148,8 +148,8 @@ on dev seeds, and verify again. Report the held-out number to the user as measur
 
 ### 6. Record what the rig taught you
 
-Add durable, rig-specific facts to `LESSONS.md` in the workspace (for example "parts creep in
-the SO-101 jaw while held; keep carries short"). Read it before the next task on that rig.
+Add durable, rig-specific facts to `LESSONS.md` in the workspace (for example "the tracker
+updates every other tick; average only fresh samples"). Read it before the next task on that rig.
 
 ## Rules
 
@@ -171,7 +171,7 @@ the SO-101 jaw while held; keep carries short"). Read it before the next task on
 | `never_grasped`, small belief error | Grasp height, or the tool had not converged before closing |
 | Placement off by a constant amount | Part sits off-centre in the fingers; measure it in hand and compensate |
 | `disturbed` | The open gripper or a carried part hit a part that was already placed; reorder or approach higher |
-| `slipped` | Lifted before the grip settled, or carried too long or too fast |
+| `slipped` | Grip force wrong for the part (compare in-hand drift at a few closing targets), lifted before the grip settled, or carried too long |
 | Out of step budget | Fixed waits; replace them with convergence checks |
 | `EpisodeOver` raised mid-phase | Budget, safety, or the task already succeeded; let it propagate |
 

@@ -53,8 +53,10 @@ A step is one decision with a purpose you could name to a person: "locate the re
 - **returns its results** explicitly (the estimated pose, whether it holds the object) rather
   than leaving them in shared variables.
 
-A ready-to-use recorder for this, and a worked example on this repository's `rah` harness, are
-in `references/step-pattern.md`.
+If the harness already records a trace with phase marks and claims (as `rah` does), that trace
+is most of the step record: mark each step, claim beliefs, and add a recorder only for
+expectations and results the trace does not capture. Otherwise, a ready-to-use recorder and a
+worked example are in `references/step-pattern.md`.
 
 ### Claims
 
@@ -66,6 +68,10 @@ Claims cost one line and save hours.
 
 ## Rules that prevent most bugs
 
+- **Treat grip as a measured setting, not "closed".** A position-controlled gripper told to
+  close fully keeps pushing past the part. Find where the jaws first touch it, close a measured
+  amount past that, and check how the part sits in the jaws after lifting. On hardware, prefer a
+  force or current limit.
 - **Wait for convergence, not for time.** Replace `sleep(2)` or `step(100)` with "until the tool
   is within 4 mm of the target, or a timeout". Fixed waits are too long on fast runs and too
   short on slow ones, and they burn the budget.

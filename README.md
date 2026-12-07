@@ -136,10 +136,11 @@ without fooling itself.
 | [failure-repair](skills/failure-repair/SKILL.md) | Earliest failing step, object-frame geometry, perception vs motion, one change at a time |
 | [trial-evaluation](skills/trial-evaluation/SKILL.md) | Trial budgets, Wilson intervals, paired comparisons, honest result reports (with a stats script) |
 
-**Seen working.** A fresh agent (Claude Opus 5.5) with only these skills and the `rah` harness
-had a simulated Franka Panda stack three blocks in ARMATURE. It wrote a contract, confirmed
-its sensor integration with belief claims before writing task code, and passed the dev seeds on
-its second run. Then it scored **9/10 on held-out seeds** (95% interval 60% to 98%).
+**What it looks like.** An example run in ARMATURE: an agent working with an early version of
+these skills and the `rah` harness wrote a task contract, checked its sensor integration with
+belief claims before writing task code, and built a simulated Franka Panda program that stacks
+three blocks. It scored 9/10 on held-out seeds. Its one failure was a near-miss it had already
+diagnosed from its own step records before running the held-out seeds.
 
 <table>
 <tr>
@@ -148,14 +149,15 @@ its second run. Then it scored **9/10 on held-out seeds** (95% interval 60% to 9
 </tr>
 <tr>
 <td>Held-out seed 109: success.</td>
-<td>Held-out seed 108: the one failure, which the agent had already diagnosed from its own step records before running the held-out seeds.</td>
+<td>Held-out seed 108: the predicted failure.</td>
 </tr>
 </table>
 
-One run of one agent on one task, in simulation, with no comparison against an agent without the
-skills. The contract, notes, program and reports are in
-[evals/agentic-robotics-stack-blocks](evals/agentic-robotics-stack-blocks/), with a command
-to reproduce the result.
+This is an illustration of the method, not evidence that the skills improve results: it is one
+run of one agent on one task, in simulation. Whether the suite makes agents measurably better
+than the `rah` harness skill alone is still being evaluated. The run's contract, notes, program
+and reports are in [evals/agentic-robotics-stack-blocks](evals/agentic-robotics-stack-blocks/),
+with a command to reproduce it.
 
 ### Recommended bundles
 

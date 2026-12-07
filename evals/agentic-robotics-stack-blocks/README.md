@@ -53,8 +53,10 @@ result; see [NOTES.md](NOTES.md).
 - It shows the method working end to end on one task: contract first, sensor integration
   checked by claims before task code, a program whose steps explain its failures, a diagnosis
   made from evidence, and a result reported with its interval and its known defect.
-- It is one run of one agent on one task, in simulation. There is no comparison with an agent
-  working without the skills, and nothing here is evidence about real hardware.
+- It is one run of one agent on one task, in simulation, with an early version of the skills
+  (they have changed since). On its own it says nothing about whether the skills make agents
+  better; that takes repeated runs against agents without them. Nothing here is evidence
+  about real hardware.
 - 9/10 on ten seeds is consistent with a true success rate anywhere from about 60% to 98%.
 
 ## Files

@@ -14,6 +14,7 @@ folded block scalars, so a small parser beats requiring PyYAML to run the checks
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -164,6 +165,45 @@ def check_install_defaults(skill_names: list[str]) -> None:
             errors.append(f"install.sh: default skill '{skill}' does not exist")
 
 
+def check_marketplace(skill_names: list[str]) -> None:
+    """Every skill ships in exactly one plugin of the Claude Code marketplace.
+
+    `claude plugin validate .` checks the schema; this checks what that cannot know:
+    that a new skill was added to a plugin, and that no skill is in two plugins (installing
+    both would load it twice).
+    """
+    path = REPO / ".claude-plugin" / "marketplace.json"
+    rel = ".claude-plugin/marketplace.json"
+    if not path.is_file():
+        errors.append(f"{rel}: missing")
+        return
+    try:
+        marketplace = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        errors.append(f"{rel}: invalid JSON: {error}")
+        return
+
+    owner: dict[str, str] = {}
+    for plugin in marketplace.get("plugins", []):
+        name = plugin.get("name", "?")
+        for entry in plugin.get("skills", []):
+            match = re.fullmatch(r"\./skills/([a-z0-9-]+)/?", entry)
+            if not match:
+                errors.append(f"{rel}: plugin '{name}' lists '{entry}'; expected ./skills/<name>")
+                continue
+            skill = match.group(1)
+            if skill not in skill_names:
+                errors.append(f"{rel}: plugin '{name}' lists skill '{skill}' which does not exist")
+            elif skill in owner:
+                errors.append(f"{rel}: skill '{skill}' is in both '{owner[skill]}' and '{name}'")
+            else:
+                owner[skill] = name
+
+    for skill in skill_names:
+        if skill not in owner:
+            errors.append(f"{rel}: skill '{skill}' is not in any plugin; add it to one")
+
+
 def main() -> int:
     skill_dirs = sorted(d for d in SKILLS_DIR.iterdir() if d.is_dir())
     if not skill_dirs:
@@ -175,6 +215,7 @@ def main() -> int:
     names = [d.name for d in skill_dirs]
     check_readme(names)
     check_install_defaults(names)
+    check_marketplace(names)
 
     for warning in warnings:
         print(f"warning: {warning}")

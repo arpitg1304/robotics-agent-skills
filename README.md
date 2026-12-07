@@ -21,36 +21,11 @@ matter in production: QoS compatibility, deterministic startup, bounded callback
 health checks, safe shutdown, testability. And even with the right knowledge, an agent
 cannot tell whether its robot code actually works. This repository addresses both.
 
-<table>
-<tr>
-<td width="50%" valign="top">
-
-### 📚 Skills &nbsp;<sub>stable</sub>
-
-17 `SKILL.md` knowledge packs an agent loads as context: ROS1/ROS2, perception, testing,
-bringup, Docker, security, robot learning and simulation.
-
-```bash
-./install.sh --target <project>/.claude/skills \
-  --skills ros2 robotics-testing robot-bringup
-```
-
-</td>
-<td width="50%" valign="top">
-
-### 🔁 Agent harness &nbsp;<sub>experimental</sub>
-
-`rah`: a closed loop where the agent probes a rig, writes the app, runs it in simulation and
-iterates until it passes seeds it never tuned against.
-
-```bash
-pip install ./harness && rah setup armature
-rah run --rig armature-panda-bench --task stack-blocks --app app.py
-```
-
-</td>
-</tr>
-</table>
+| | 📚 Skills | 🔁 Agent harness |
+| --- | --- | --- |
+| **What** | 17 `SKILL.md` knowledge packs an agent loads as context: ROS1/ROS2, perception, testing, bringup, Docker, security, robot learning and simulation | `rah`: a closed loop where the agent probes a rig, writes the app, runs it in simulation and iterates until it passes seeds it never tuned against |
+| **Status** | Stable | Experimental |
+| **Start** | [Install a bundle](#recommended-bundles) with `install.sh` | [Try it](#try-it) with `pip install ./harness` |
 
 ## 📚 Skills
 

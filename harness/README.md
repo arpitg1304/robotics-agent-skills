@@ -61,6 +61,46 @@ rah init my_app --rig armature-panda-bench --task stack-blocks
 # then, in your agent: "Make my_app/app.py solve the task. Use the robot-app-harness skill."
 ```
 
+## Live policies: `rah live`
+
+`rah run` executes an app inside the harness against a device bus with a tracker. `rah live`
+runs a **policy program** as its own process, online, against the ARMATURE studio in a real
+browser, and shows it step by step:
+
+```bash
+rah live --rig armature-panda-cameras --task transfer-blocks examples/camera_pick_place/policy.py
+rah live ... --step policy.py                          # start paused; the page's Step button advances one step
+rah live ... --headless --speed 0 --close policy.py    # batch: dev seeds, no window
+rah live ... --split held_out --headless --speed 0 --close policy.py
+rah live ... --frames --headless --close policy.py && rah export runs/<run> --out replay/   # a static replay page
+```
+
+- **Camera rigs** (`armature-panda-cameras`, `armature-so101-cameras`) have an overhead and a
+  wrist RGB-D camera and no tracker. `look()` returns RGB, metric depth, calibration and
+  class-agnostic segments whose IDs are anonymous and shuffled per episode. Object labels and
+  poses in the studio's capture are stripped before the policy sees it.
+- **A policy** uses `rah.policy` (standard library only): named steps with checks
+  (`with p.step("grasp") as s: ... s.require("holding", ...)`), perception helpers
+  (segments, hue matching, back-projection, box fitting) and motion primitives executed by the
+  harness (`move_to`, `gripper`, `close_until_contact`). API reference:
+  [skills/code-as-policy/references/rah-policy-api.md](../skills/code-as-policy/references/rah-policy-api.md).
+- **The live page** has the studio on one side and the steps on the other: status, inputs,
+  results, checks, tool state and overhead keyframes before and after, with points the policy
+  chose to draw. Run, Pause, Step and speed controls.
+- **Each run writes** `steps.jsonl` and keyframes per episode next to the usual report, trace
+  and ledger; reports gain `policy_steps` and `first_failed_step`.
+- **How it works:** the Node bridge stays the authoritative simulator and evaluator. The
+  browser studio re-simulates every action in step with it (the simulator is deterministic per
+  seed), which gives live rendering and camera captures. Needs Chrome and the studio build
+  (`rah setup armature` builds it).
+
+The reference policy passes 5/5 dev and 10/10 held-out seeds on `armature-panda-cameras` /
+`transfer-blocks`, with position claims within about 1 mm of ground truth. It was written for
+the Panda: run unchanged on the SO-101 it fails at its first step (its parking pose is out of
+that arm's reach), which the exported
+[replay](https://arpitg1304.github.io/robotics-agent-skills/replays/so101-transfer-blocks-untuned/)
+shows.
+
 ## Commands
 
 | Command | Does |
@@ -73,6 +113,8 @@ rah init my_app --rig armature-panda-bench --task stack-blocks
 | `rah init <dir> --rig <ref> --task <ref>` | Create `app.py` and `LESSONS.md` in a workspace |
 | `rah run ...` | Run an app on the task's dev seeds (or `--seeds`) |
 | `rah verify ...` | Acceptance run on the held-out seeds |
+| `rah live <policy.py> ...` | Run a policy program online, step by step in a live page |
+| `rah export <run-dir> --out <dir>` | Write one episode of a live run as a static replay page |
 | `rah replay <run-dir>` | Re-simulate an episode in the ARMATURE studio |
 
 ## How it fits together
@@ -205,8 +247,10 @@ bridge loads it at run time from your own checkout; no ARMATURE code is included
 
 ## Not built yet
 
-- **Cameras.** ARMATURE renders RGB and depth only in a browser. A Playwright-driven backend
-  would add them; until then the tracker stands in for perception.
+- **Realistic sensing.** `rah live` cameras are ideal: no noise, perfect segmentation. Real
+  detectors and segmenters, sensor noise and a collision-aware planner are not included.
+- **Faster live runs.** The browser mirror makes a live episode take tens of seconds; episodes
+  run one at a time.
 - **Robustness sweeps.** Friction, mass and sensor-noise variation as a second gate.
 - **More goal relations and tasks.** Insertion, sorting, containment.
 - **Parallel agents.** One simulator process per worktree, results merged through git.

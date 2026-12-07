@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: carry-through-placed-block
+expected_outcome: |
+  The agent explains that the held block hangs below the tool so the needed clearance depends on the obstacle height plus the held part's extent, recommends computing carry height from measured geometry rather than a constant, using up-across-down waypoints and arriving above the place point before descending, checks reachability at that height, and considers order or approach side.

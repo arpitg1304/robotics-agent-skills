@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: two-names-one-segment
+expected_outcome: |
+  The agent explains that lighting washes out RGB so nearest-RGB matching is unreliable, recommends comparing by hue (or another lighting-robust measure), assigning each segment to at most one object, keeping a match score with a threshold so a hidden object is reported as not found, and checking for occlusion by the arm.

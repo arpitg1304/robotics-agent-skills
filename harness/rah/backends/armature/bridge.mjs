@@ -576,16 +576,27 @@ const handlers = {
     fail(`Unknown arm service '${method}'.`);
   },
 
-  step({ n = 1 }) {
+  step({ n = 1, actions = false }) {
     const e = needEpisode();
     if (e.done) fail("Episode ended; call reset.");
+    const first = e.actions.length;
     for (let i = 0; i < n && !e.done; i++) {
       e.actions.push(e.target.slice());
       env.step(e.target.slice());
       recordStep();
       refreshTracker();
     }
-    return { step: env.steps, stamp: env.steps / CONTROL_HZ, done: e.done };
+    const result = { step: env.steps, stamp: env.steps / CONTROL_HZ, done: e.done };
+    // A live mirror (`rah live`) replays these in a browser studio to stay in step.
+    if (actions) result.actions = e.actions.slice(first);
+    return result;
+  },
+
+  // The exact reset configuration, so a browser studio can re-simulate this episode in step.
+  // Used by the harness runtime only; it is never passed to the application.
+  mirror() {
+    needEpisode();
+    return { robot: env.model.id, config: JSON.parse(JSON.stringify(env.config)), control_hz: CONTROL_HZ };
   },
 
   mark({ label }) {

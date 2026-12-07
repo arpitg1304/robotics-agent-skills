@@ -1,0 +1,618 @@
+"""`rah live`: run a policy program online against ARMATURE, watched step by step.
+
+Three processes take part:
+
+- the backend bridge (Node), the authoritative simulator, as in `rah run`;
+- a browser with the ARMATURE studio, which re-simulates every action in step with the bridge
+  (the simulator is deterministic per seed), renders it live and takes camera captures;
+- the policy, a separate program that calls the primitives below over HTTP (see `rah.policy`).
+
+The harness owns the motion primitives, safety and the evaluator, records every step the
+policy declares (inputs, results, checks, state and keyframes before and after) and streams it
+all to the live page.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import math
+import os
+import queue
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from ..backend import PACKAGE_DIR, Backend, BackendError, resolve_armature_home
+from ..rig import EpisodeOver, Rig
+from ..runner import app_digest, mark_early_return
+from .camera import decode_capture, encode_view
+
+VIEWER = PACKAGE_DIR / "viewer" / "live.html"
+BROWSER = Path(__file__).resolve().parent / "browser.mjs"
+STUDIO_BUILD = Path("dist") / "robotics-arm-studio.html"
+
+# Appearance of task objects in the ARMATURE studio, by object index: public, like a cell drawing.
+OBJECT_COLOURS = [("terracotta", "#db7757"), ("blue", "#76b7e6"), ("green", "#b5d47a")]
+
+
+class PolicyError(Exception):
+    """A primitive was called wrongly; reported to the policy, the episode continues."""
+
+
+# --- browser channel -------------------------------------------------------------------------
+
+
+class BrowserChannel:
+    """Commands to the studio page, which long-polls for them and posts results back."""
+
+    def __init__(self):
+        self._commands: queue.Queue = queue.Queue()
+        self._results: dict[int, queue.Queue] = {}
+        self._next_id = 0
+        self._lock = threading.Lock()
+        self.connected = threading.Event()
+
+    def request(self, op: str, timeout: float = 120, **fields):
+        with self._lock:
+            self._next_id += 1
+            command_id = self._next_id
+            box: queue.Queue = queue.Queue(maxsize=1)
+            self._results[command_id] = box
+        self._commands.put({"id": command_id, "op": op, **fields})
+        try:
+            response = box.get(timeout=timeout)
+        except queue.Empty:
+            raise BackendError(f"The studio page did not answer '{op}' within {timeout:g} s. Is it open?") from None
+        finally:
+            self._results.pop(command_id, None)
+        if not response.get("ok"):
+            raise BackendError(f"Studio: {response.get('error', 'unknown error')}")
+        return response.get("result")
+
+    def next_command(self, timeout: float):
+        self.connected.set()
+        try:
+            return self._commands.get(timeout=timeout)
+        except queue.Empty:
+            return None
+
+    def deliver(self, response: dict) -> None:
+        box = self._results.get(response.get("id"))
+        if box is not None:
+            box.put(response)
+
+
+# --- session -----------------------------------------------------------------------------------
+
+
+class LiveSession:
+    def __init__(self, manifest: dict, task: dict, out_dir: Path, *, headless: bool, speed: float,
+                 step_mode: bool, keyframes: bool = True, record: Path | None = None, frames: int = 0):
+        self.manifest = manifest
+        self.task = task
+        self.out_dir = out_dir
+        self.headless = headless
+        self.speed = speed
+        self.keyframes = keyframes
+        self.record = record
+        self.frame_every = frames  # save a JPEG of the scene every N control ticks (0 = off)
+        self.watched = not headless or record is not None  # someone, or a recording, is looking
+        self.channel = BrowserChannel()
+        self.events: list[dict] = []
+        self._events_lock = threading.Lock()
+        self._lock = threading.RLock()  # one primitive at a time
+        self.control = {"paused": step_mode, "advance": threading.Event()}
+        self.rig: Rig | None = None
+        self.backend: Backend | None = None
+        self.episode: dict | None = None
+        self._pending_actions: list = []
+        cameras = manifest.get("peripherals", {}).get("cameras")
+        self.camera_spec = cameras or None
+
+    # -- events for the page --
+
+    def emit(self, kind: str, **fields) -> None:
+        with self._events_lock:
+            self.events.append({"seq": len(self.events), "type": kind, "time": time.time(), **fields})
+
+    def events_since(self, since: int) -> list[dict]:
+        with self._events_lock:
+            return self.events[since:]
+
+    # -- lifecycle --
+
+    def start(self) -> str:
+        home = resolve_armature_home(self.manifest["backend"].get("home"))
+        studio = home / STUDIO_BUILD
+        if not studio.is_file():
+            raise BackendError(f"{studio} not found. Run `rah setup armature` (it builds the studio page).")
+        self.studio = studio
+        self.backend = Backend(self.manifest["backend"])
+        self.rig = Rig(self.backend, self.manifest)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{self.server.server_address[1]}/"
+        node = shutil.which("node")
+        self.browser = subprocess.Popen(
+            [node, str(BROWSER), url, str(home), "headless" if self.headless else "headed",
+             *([str(self.record)] if self.record else [])],
+            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        )
+        if not self.channel.connected.wait(90):
+            raise BackendError("The studio page did not connect. " + _tail(self.browser))
+        self.channel.request("ready", timeout=120)
+        if self.camera_spec:
+            self.channel.request("cameras", width=self.camera_spec.get("width", 640),
+                                 height=self.camera_spec.get("height", 480))
+        self.emit("session", rig=self.manifest["name"], task=self.task["name"],
+                  instruction=self.task["instruction"], url=url,
+                  devices=self.devices(), headless=self.headless)
+        return url
+
+    def close(self) -> None:
+        for closer in (lambda: self.browser.stdin.close(), lambda: self.browser.wait(10),
+                       self.server.shutdown, self.backend.close):
+            try:
+                closer()
+            except Exception:  # noqa: BLE001 - best effort shutdown
+                pass
+        if self.browser.poll() is None:
+            self.browser.kill()
+            self.browser.wait()
+        if self.browser.stderr:
+            self.browser.stderr.close()
+
+    def devices(self) -> dict:
+        devices = dict(self.rig.devices)
+        if self.camera_spec:
+            for name in self.camera_spec.get("names", ["overhead", "wrist"]):
+                devices[name] = {
+                    "kind": "sensor", "type": "rgbd_camera",
+                    "read": "look(camera) -> rgb, depth (m), segments (anonymous per-object IDs), K, world_from_optical",
+                    "resolution": [self.camera_spec.get("width", 640), self.camera_spec.get("height", 480)],
+                    "note": "Ideal pinhole RGB-D with class-agnostic segmentation: no labels, no object poses.",
+                }
+        return devices
+
+    # -- episodes --
+
+    def run_episode(self, seed: int, command: list[str], cwd: Path, timeout_s: float) -> dict:
+        directory = self.out_dir / f"episode-{seed}"
+        (directory / "keyframes").mkdir(parents=True, exist_ok=True)
+        with self._lock:
+            self.rig._begin(self.task, seed)
+            mirror = self.backend.request("mirror")
+            self.channel.request("reset", robot=mirror["robot"], config=mirror["config"])
+            context = self._public_context()
+            self.episode = {"seed": seed, "dir": directory, "steps": [], "open": {}, "context": context,
+                            "views": 0, "mirror": mirror, "log": []}
+        self.emit("episode_start", seed=seed, context=context)
+        # The policy imports `rah.policy`; make the package importable when rah runs from a checkout.
+        path = os.pathsep.join(filter(None, [str(PACKAGE_DIR.parent), os.environ.get("PYTHONPATH")]))
+        env = {**os.environ, "RAH_LIVE_URL": self._url(), "RAH_SEED": str(seed), "PYTHONUNBUFFERED": "1",
+               "PYTHONPATH": path}
+        started = time.monotonic()
+        process = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True)
+        reader = threading.Thread(target=self._read_output, args=(process,), daemon=True)
+        reader.start()
+        app_error = None
+        try:
+            process.wait(timeout=timeout_s if timeout_s > 0 else None)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            app_error = f"Timed out after {timeout_s:g}s of wall-clock time."
+        reader.join(5)
+        process.stdout.close()
+        if process.returncode not in (0, None) and app_error is None:
+            tail = "".join(line + "\n" for line in self.episode["log"][-15:])
+            app_error = f"Policy exited with code {process.returncode}.\n{tail}"
+        with self._lock:
+            self._flush()
+            result = self.rig._finish()
+            report = result["report"]
+            report["seed"] = seed
+            report["wall_seconds"] = round(time.monotonic() - started, 3)
+            if app_error and not report["success"]:
+                report["app_error"] = app_error
+                report["outcome"] = "app_error"
+            elif not app_error:
+                mark_early_return(report)
+            report["policy_steps"] = [_summary(step) for step in self.episode["steps"]]
+            first = next((s for s in self.episode["steps"] if s["status"] != "ok"), None)
+            report["first_failed_step"] = first["name"] if first else None
+            self._write_episode(directory, result)
+            self.episode = None
+        self.emit("episode_end", seed=seed, report=_public_report(report))
+        return {"report": report, "trace": result["trace"], "replay": result.get("replay")}
+
+    def _public_context(self) -> dict:
+        context = json.loads(json.dumps(self.rig.task))
+        for i, part in enumerate(context.get("layout", {}).get("parts", [])):
+            name, colour = OBJECT_COLOURS[i % len(OBJECT_COLOURS)]
+            part["appearance"] = {"colour": name, "rgb_hex": colour}
+            if self.camera_spec:
+                part.pop("tracker_id", None)
+        return context
+
+    def _read_output(self, process) -> None:
+        for line in process.stdout:
+            line = line.rstrip("\n")
+            self.episode["log"].append(line) if self.episode else None
+            self.emit("log", text=line)
+
+    def _url(self) -> str:
+        return f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def _write_episode(self, directory: Path, result: dict) -> None:
+        with (directory / "steps.jsonl").open("w", encoding="utf-8") as handle:
+            for step in self.episode["steps"]:
+                handle.write(json.dumps(step) + "\n")
+        (directory / "policy.log").write_text("\n".join(self.episode["log"]) + "\n", encoding="utf-8")
+
+    # -- control from the page --
+
+    def set_control(self, action: str, value=None) -> dict:
+        if action == "pause":
+            self.control["paused"] = True
+        elif action == "run":
+            self.control["paused"] = False
+            self.control["advance"].set()
+        elif action == "step":
+            self.control["paused"] = True
+            self.control["advance"].set()
+        elif action == "speed":
+            self.speed = float(value)
+        self.emit("control", paused=self.control["paused"], speed=self.speed)
+        return {"paused": self.control["paused"], "speed": self.speed}
+
+    def _gate(self) -> None:
+        """Hold the policy at a step boundary while paused; one step per 'step' press."""
+        if not self.control["paused"]:
+            return
+        self.emit("waiting")
+        self.control["advance"].wait()
+        self.control["advance"].clear()
+
+    # -- simulation --
+
+    def _advance(self, n: int = 1) -> dict:
+        result = self.backend.request("step", n=n, actions=True)
+        self.rig.done = result["done"]
+        self._pending_actions.extend(result.get("actions", []))
+        # Watched: send actions in small batches so the studio animates smoothly. Headless: only
+        # when an image is needed (captures and keyframes flush first) or the episode ends.
+        if len(self._pending_actions) >= (6 if self.watched else 100000) or result["done"]:
+            self._flush()
+        return result
+
+    def _sync(self) -> None:
+        """Bring the watched studio up to date at the end of a primitive."""
+        if self.watched:
+            self._flush()
+
+    def _flush(self) -> None:
+        if self._pending_actions:
+            actions, self._pending_actions = self._pending_actions, []
+            result = self.channel.request("play", actions=actions, speed=self.speed, timeout=600,
+                                          frame_every=self.frame_every)
+            if self.episode is not None:
+                for frame in (result or {}).get("frames", []):
+                    path = self.episode["dir"] / "frames" / f"{frame['tick']:06d}.jpg"
+                    path.parent.mkdir(exist_ok=True)
+                    path.write_bytes(base64.b64decode(frame["jpeg"]))
+
+    def _need_episode(self) -> None:
+        if self.episode is None:
+            raise PolicyError("No episode is running.")
+        if self.rig.done:
+            raise EpisodeOver("Episode is over.")
+
+    def _state(self) -> dict:
+        arm, gripper = self.rig.read("arm"), self.rig.read("gripper")
+        return {"step": round(arm["stamp"] * self.rig.task["control_hz"]), "stamp": arm["stamp"],
+                "done": self.rig.done, "tcp": arm["tcp"], "joints": arm["position"],
+                "gripper": gripper["position"], "holding": gripper["object_detected"]}
+
+    # -- primitives (called by the policy) --
+
+    def call(self, op: str, args: dict):
+        with self._lock:
+            if op == "context":
+                if self.episode is None:
+                    raise PolicyError("No episode is running.")
+                return {"task": self.episode["context"], "devices": self.devices(),
+                        "safety": self.rig.safety}
+            if op == "state":
+                if self.episode is None:
+                    raise PolicyError("No episode is running.")
+                return self._state()
+            handler = getattr(self, f"op_{op}", None)
+            if handler is None:
+                raise PolicyError(f"Unknown primitive '{op}'.")
+            self._need_episode()
+            return handler(**args)
+
+    def op_step(self, n: int = 1) -> dict:
+        self._advance(int(n))
+        return self._state()
+
+    def op_wait(self, seconds: float) -> dict:
+        ticks = max(1, round(seconds * self.rig.task["control_hz"]))
+        for _ in range(ticks):
+            if self.rig.done:
+                break
+            self._advance()
+        return self._state()
+
+    def op_move_to(self, position, speed: float = 0.15, tolerance: float = 0.004, settle_s: float = 1.0) -> dict:
+        """Straight line in Cartesian space to `position`, then wait to converge."""
+        target = [float(v) for v in position]
+        if len(target) != 3 or not all(map(math.isfinite, target)):
+            raise PolicyError("move_to needs a finite [x, y, z] in metres.")
+        hz = self.rig.task["control_hz"]
+        start = self.rig.read("arm")["tcp"]
+        distance = math.dist(start, target)
+        ticks = max(1, round(distance / max(1e-3, float(speed)) * hz))
+        worst_residual = 0.0
+        q = self.rig.read("arm")["position"]
+        for i in range(1, ticks + 1):
+            s = i / ticks
+            s = s * s * (3 - 2 * s)
+            waypoint = [a + (b - a) * s for a, b in zip(start, target)]
+            solution = self.rig.call("arm", "ik", position=waypoint, seed=q)
+            q = solution["position"]
+            worst_residual = max(worst_residual, solution["residual"])
+            self.rig.write("arm", position=q)
+            self._advance()
+            if self.rig.done:
+                break
+        for _ in range(round(settle_s * hz)):
+            if self.rig.done or math.dist(self.rig.read("arm")["tcp"], target) < tolerance:
+                break
+            self._advance()
+        self._sync()
+        reached = self.rig.read("arm")["tcp"]
+        error = math.dist(reached, target)
+        return {"reached": reached, "error_m": error, "converged": error < tolerance,
+                "ik_residual_max_m": worst_residual, "state": self._state()}
+
+    def op_gripper(self, position: float, max_s: float = 2.0) -> dict:
+        """Command an opening and wait until the jaw stops moving."""
+        self.rig.write("gripper", position=float(position))
+        hz, last, still = self.rig.task["control_hz"], None, 0
+        for _ in range(round(max_s * hz)):
+            if self.rig.done:
+                break
+            self._advance()
+            current = self.rig.read("gripper")["position"]
+            still = still + 1 if last is not None and abs(current - last) < 1e-5 else 0
+            last = current
+            if still >= 3:
+                break
+        self._sync()
+        return self._state()
+
+    def op_close_until_contact(self, increment: float = 0.004, extra: float = 0.0, limit=None) -> dict:
+        """Close in small increments until the jaw reports an object, then close `extra` further."""
+        spec = self.rig.devices["gripper"]
+        closed = spec["closed"] if limit is None else float(limit)
+        direction = -1 if closed < spec["open"] else 1
+        position = self.rig.read("gripper")["position"]
+        contact = None
+        while (closed - position) * direction > 0 and not self.rig.done:
+            position = position + direction * abs(increment)
+            self.rig.write("gripper", position=position)
+            self._advance(2)
+            if self.rig.read("gripper")["object_detected"]:
+                contact = self.rig.read("gripper")["position"]
+                break
+        if contact is not None and extra:
+            self.rig.write("gripper", position=contact + direction * abs(extra))
+            self._advance(4)
+        self._sync()
+        return {"contact_at": contact, "state": self._state()}
+
+    def op_look(self, camera: str = "overhead") -> dict:
+        if not self.camera_spec:
+            raise PolicyError("This rig has no cameras. Use a camera rig (rah list).")
+        self._flush()
+        raw = self.channel.request("capture", camera=camera)
+        view = decode_capture(base64.b64decode(raw["zip"]), self.episode["seed"])
+        self.episode["views"] += 1
+        return encode_view(view)
+
+    def op_claim(self, kind: str, **fields) -> dict:
+        self.rig.claim(kind, **fields)
+        return {}
+
+    def op_mark(self, label: str) -> dict:
+        self.rig.mark(label)
+        return {}
+
+    # -- steps --
+
+    def op_step_begin(self, name: str, inputs: dict | None = None, parent: str | None = None) -> dict:
+        self._gate()
+        self._flush()
+        self.rig.mark(name)
+        step = {"name": name, "inputs": inputs or {}, "parent": parent, "status": "running",
+                "begin": self._state(), "t0": time.monotonic()}
+        step["keyframe_before"] = self._keyframe(name, "before")
+        self.episode["open"][name] = step
+        self.emit("step_begin", name=name, parent=parent, inputs=step["inputs"], state=step["begin"],
+                  keyframe=step["keyframe_before"])
+        return {}
+
+    def op_step_end(self, name: str, status: str = "ok", result=None, checks=None, overlays=None,
+                    error: str | None = None) -> dict:
+        step = self.episode["open"].pop(name, None)
+        if step is None:
+            raise PolicyError(f"step_end for '{name}', which was not begun.")
+        self._flush()
+        step.update(status=status, result=result or {}, checks=checks or {}, overlays=overlays or [],
+                    error=error, end=self._state(), seconds=round(time.monotonic() - step.pop("t0"), 3))
+        step["keyframe_after"] = self._keyframe(name, "after")
+        self.episode["steps"].append(step)
+        self.emit("step_end", **{k: v for k, v in step.items() if k not in ("begin",)})
+        return {}
+
+    def _keyframe(self, name: str, when: str):
+        if not (self.keyframes and self.camera_spec) or self.rig.done:
+            return None
+        try:
+            raw = self.channel.request("capture", camera="overhead")
+        except BackendError:
+            return None
+        view = decode_capture(base64.b64decode(raw["zip"]), self.episode["seed"])
+        index = len(self.episode["steps"]) + len(self.episode["open"])
+        file = f"episode-{self.episode['seed']}/keyframes/{index:03d}-{when}.png"
+        (self.out_dir / file).write_bytes(view["rgb_png"])
+        return {"file": file, "K": view["K"], "world_from_optical": view["world_from_optical"],
+                "width": view["width"], "height": view["height"]}
+
+
+def _summary(step: dict) -> dict:
+    return {"name": step["name"], "status": step["status"], "seconds": step.get("seconds"),
+            "failed_checks": [k for k, v in (step.get("checks") or {}).items()
+                              if isinstance(v, dict) and not v.get("ok", True)]}
+
+
+def _public_report(report: dict) -> dict:
+    keep = ("seed", "outcome", "success", "progress", "policy_steps", "first_failed_step", "goal",
+            "goal_error_m", "beliefs", "returned_early", "app_error", "events")
+    return {k: report.get(k) for k in keep}
+
+
+def _tail(process) -> str:
+    if process.poll() is None:
+        return ""
+    return (process.stderr.read() or "")[-1500:]
+
+
+# --- HTTP ------------------------------------------------------------------------------------
+
+
+def _handler(session: LiveSession):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _json(self, payload, status=200):
+            body = json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _file(self, path: Path, content_type: str):
+            body = path.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _body(self) -> dict:
+            length = int(self.headers.get("Content-Length") or 0)
+            return json.loads(self.rfile.read(length) or b"{}")
+
+        def do_GET(self):  # noqa: N802
+            url = urlparse(self.path)
+            query = parse_qs(url.query)
+            if url.path == "/":
+                return self._file(VIEWER, "text/html; charset=utf-8")
+            if url.path == "/studio.html":
+                return self._file(session.studio, "text/html; charset=utf-8")
+            if url.path == "/api/browser/next":
+                command = session.channel.next_command(float(query.get("timeout", ["20"])[0]))
+                return self._json(command or {})
+            if url.path == "/api/events":
+                return self._json({"events": session.events_since(int(query.get("since", ["0"])[0]))})
+            if url.path.startswith("/files/"):
+                path = (session.out_dir / url.path[len("/files/"):]).resolve()
+                if session.out_dir.resolve() in path.parents and path.is_file():
+                    return self._file(path, "image/png")
+            self.send_error(404)
+
+        def do_POST(self):  # noqa: N802
+            url = urlparse(self.path)
+            try:
+                body = self._body()
+            except json.JSONDecodeError:
+                return self._json({"ok": False, "error": "invalid JSON"}, 400)
+            if url.path == "/api/browser/result":
+                session.channel.deliver(body)
+                return self._json({"ok": True})
+            if url.path == "/api/control":
+                return self._json({"ok": True, "result": session.set_control(body.get("action"), body.get("value"))})
+            if url.path == "/api/policy":
+                try:
+                    return self._json({"ok": True, "result": session.call(body.get("op"), body.get("args") or {})})
+                except EpisodeOver as error:
+                    return self._json({"ok": False, "episode_over": True, "error": str(error)})
+                except (PolicyError, BackendError, TypeError, ValueError) as error:
+                    return self._json({"ok": False, "error": f"{type(error).__name__}: {error}"})
+            self.send_error(404)
+
+    return Handler
+
+
+def run_live(manifest: dict, task: dict, policy: str, seeds: list[int], out_dir: Path, *, headless: bool,
+             speed: float, step_mode: bool, timeout_s: float, split: str, note: str, keep_open: bool,
+             record: Path | None = None, frames: int = 0) -> dict:
+    policy_path = Path(policy).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    session = LiveSession(manifest, task, out_dir, headless=headless, speed=speed, step_mode=step_mode,
+                          record=record, frames=frames)
+    url = session.start()
+    print(f"Live page: {url}", flush=True)
+    episodes = []
+    try:
+        for seed in seeds:
+            episode = session.run_episode(seed, [sys.executable, str(policy_path)], policy_path.parent, timeout_s)
+            directory = out_dir / f"episode-{seed}"
+            with (directory / "trace.jsonl").open("w", encoding="utf-8") as handle:
+                for row in episode["trace"]:
+                    handle.write(json.dumps(row) + "\n")
+            if episode["replay"]:
+                replay = {"rig": manifest["name"], "task": task["name"], "instruction": task["instruction"],
+                          "seed": seed, **episode["replay"], "report": episode["report"],
+                          "checkpoints": [[row["step"], row["objects"]] for row in episode["trace"]]}
+                (out_dir / f"episode-{seed}.replay.json").write_text(json.dumps(replay), encoding="utf-8")
+            episodes.append(episode["report"])
+        summary = {
+            "rig": manifest["name"], "task": task["name"], "instruction": task["instruction"],
+            "app": str(policy_path),
+            "app_digest": app_digest(policy_path), "split": split, "note": note, "mode": "live",
+            "backend": session.backend.info,
+            "succeeded": sum(e["success"] for e in episodes),
+            "mean_progress": round(sum(e["progress"] for e in episodes) / len(episodes), 3),
+            "episodes": episodes,
+        }
+        (out_dir / "report.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "run": out_dir.name,
+                 **{k: summary[k] for k in ("rig", "task", "split", "app_digest", "note", "succeeded", "mean_progress")},
+                 "mode": "live", "episodes": len(episodes),
+                 "outcomes": {str(e["seed"]): e["outcome"] for e in episodes}}
+        with (out_dir.parent / "ledger.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry) + "\n")
+        session.emit("session_end", succeeded=summary["succeeded"], episodes=len(episodes))
+        if keep_open and not headless:
+            print("Run finished. The live page stays open; press Ctrl-C to close it.", flush=True)
+            try:
+                while session.browser.poll() is None:
+                    time.sleep(0.5)
+            except KeyboardInterrupt:
+                pass
+        return summary
+    finally:
+        session.close()

@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>rah live</title>
+    <style>
+      :root {
+        --bg: #f6f7f9; --panel: #ffffff; --ink: #14181f; --muted: #667085; --line: #e3e7ee;
+        --ok: #12805c; --bad: #c4321b; --warn: #b45309; --run: #2563eb; --chip: #eef2f7;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; height: 100vh; display: grid; grid-template-rows: auto 1fr; background: var(--bg); color: var(--ink); }
+      header { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+      header h1 { font-size: 15px; margin: 0; }
+      .muted { color: var(--muted); font-size: 13px; }
+      .badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--chip); }
+      .badge.ok { background: #dcfce7; color: var(--ok); } .badge.bad { background: #fee2e2; color: var(--bad); }
+      .badge.run { background: #dbeafe; color: var(--run); } .badge.warn { background: #fef3c7; color: var(--warn); }
+      main { display: grid; grid-template-columns: 1fr 520px; min-height: 0; }
+      #studioWrap { position: relative; min-height: 0; }
+      #studio { width: 100%; height: 100%; border: 0; display: block; background: #0d1117; }
+      aside { background: var(--panel); border-left: 1px solid var(--line); display: grid; grid-template-rows: auto auto 1fr auto; min-height: 0; }
+      .section { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+      .controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+      button, select { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+      button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+      #instruction { font-size: 13px; margin: 6px 0 0; line-height: 1.4; }
+      #goal { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); margin-top: 4px; }
+      #body { display: grid; grid-template-rows: minmax(140px, 34%) 1fr; min-height: 0; }
+      #steps { list-style: none; margin: 0; padding: 0; overflow: auto; border-bottom: 1px solid var(--line); }
+      #steps li { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; padding: 6px 14px; font-size: 13px; cursor: pointer; border-bottom: 1px solid #f1f3f7; }
+      #steps li.selected { background: #eef4ff; }
+      #steps li .icon { font-weight: 700; text-align: center; }
+      #steps li.episode { background: #fafbfc; font-weight: 600; cursor: default; grid-template-columns: 1fr auto; }
+      .s-running .icon { color: var(--run); } .s-ok .icon { color: var(--ok); }
+      .s-failed .icon, .s-error .icon { color: var(--bad); } .s-check_failed .icon { color: var(--warn); }
+      #detail { overflow: auto; padding: 10px 14px; font-size: 13px; }
+      #detail h2 { font-size: 14px; margin: 0 0 6px; }
+      .frames { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+      .frames figure { margin: 0; } .frames canvas { width: 100%; border-radius: 6px; background: #111; }
+      .frames figcaption { font-size: 11px; color: var(--muted); }
+      table { border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 12px; }
+      td { border-top: 1px solid #f1f3f7; padding: 3px 4px; vertical-align: top; }
+      td.k { color: var(--muted); width: 34%; }
+      pre { background: #f6f8fa; padding: 6px 8px; border-radius: 6px; overflow: auto; font-size: 11.5px; margin: 4px 0; max-height: 160px; }
+      #log { font-family: ui-monospace, Menlo, monospace; font-size: 11px; max-height: 110px; overflow: auto; padding: 6px 14px; background: #0f1419; color: #d3dae3; white-space: pre-wrap; }
+      .pass { color: var(--ok); } .fail { color: var(--bad); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>rah live</h1>
+      <span id="title" class="muted">connecting…</span>
+      <span id="outcome" class="badge" hidden></span>
+      <span class="muted">Step: <b id="current">–</b></span>
+      <span id="status" class="badge run" style="margin-left:auto">starting</span>
+      <button id="studioUi" title="Show the full ARMATURE studio interface">Studio UI</button>
+    </header>
+    <main>
+      <div id="studioWrap"><iframe id="studio" src="studio.html" title="ARMATURE studio"></iframe></div>
+      <aside>
+        <div class="section">
+          <div class="controls">
+            <button id="run" class="primary">▶ Run</button>
+            <button id="pause">⏸ Pause</button>
+            <button id="next" title="Run one step, then pause">⏭ Step</button>
+            <label class="muted">Speed
+              <select id="speed">
+                <option value="0.5">0.5×</option><option value="1" selected>1×</option>
+                <option value="2">2×</option><option value="4">4×</option><option value="0">max</option>
+              </select>
+            </label>
+          </div>
+          <p id="instruction"></p>
+          <div id="goal"></div>
+        </div>
+        <div class="section muted" id="episodes">No episode yet.</div>
+        <div id="body">
+          <ul id="steps"></ul>
+          <div id="detail"><p class="muted">Steps appear here as the policy declares them. Select one to see its inputs, results, checks and keyframes.</p></div>
+        </div>
+        <div id="log"></div>
+      </aside>
+    </main>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const frame = $("studio");
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      let speed = 1;
+
+      // ---------------- studio driver: executes harness commands in the studio frame ----------------
+
+      const CHROME_CSS = `
+        body > header, #controlPanel, main .overlay, main .views, main .cameraFeeds, #recorder,
+        main .help, main .bottom { display: none !important; }
+        .app { display: block !important; height: 100vh !important; }
+        .app > main { width: 100vw !important; height: 100vh !important; }`;
+      let chromeStyle = null;
+
+      function studio() {
+        const api = frame.contentWindow?.armature;
+        if (!api?.cameras?.captureSynthetic) throw Error("studio not ready");
+        return api;
+      }
+
+      async function waitForStudio() {
+        for (let i = 0; i < 600; i++) {
+          try { return studio(); } catch { await sleep(200); }
+        }
+        throw Error("The ARMATURE studio did not load.");
+      }
+
+      function setChrome(hidden) {
+        const doc = frame.contentDocument;
+        if (hidden && !chromeStyle) {
+          chromeStyle = doc.createElement("style");
+          chromeStyle.textContent = CHROME_CSS;
+          doc.head.append(chromeStyle);
+        } else if (!hidden && chromeStyle) {
+          chromeStyle.remove();
+          chromeStyle = null;
+        }
+        frame.contentWindow.dispatchEvent(new Event("resize"));
+      }
+
+      function frameView() {
+        const doc = frame.contentDocument;
+        const select = doc.querySelector("main .views select");
+        if (select) { select.value = "front"; select.dispatchEvent(new Event("change", { bubbles: true })); }
+        const canvas = doc.querySelector("#canvas canvas") || doc.querySelector("canvas");
+        const rect = canvas?.getBoundingClientRect();
+        if (rect) {
+          for (let i = 0; i < 5; i++)
+            canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height * 0.6, bubbles: true }));
+        }
+      }
+
+      // A JPEG of the studio's 3D view, for static replays. Rendered and read in one task, while
+      // the WebGL buffer is still valid.
+      let ticks = 0;
+      const scratch = document.createElement("canvas");
+      function sceneFrame(width) {
+        const source = frame.contentDocument.querySelector("#canvas canvas") || frame.contentDocument.querySelector("canvas");
+        studio().render();
+        // Crop to 16:10, keeping more of the lower part of the view, where the bench is.
+        const cropHeight = Math.min(source.height, Math.round((source.width * 10) / 16));
+        const top = Math.round((source.height - cropHeight) * 0.62);
+        scratch.width = width;
+        scratch.height = Math.round((width * 10) / 16);
+        scratch.getContext("2d").drawImage(source, 0, top, source.width, cropHeight, 0, 0, scratch.width, scratch.height);
+        return scratch.toDataURL("image/jpeg", 0.62).split(",")[1];
+      }
+
+      async function capture(camera) {
+        const api = studio();
+        const win = frame.contentWindow;
+        let blob = null;
+        const originalUrl = win.URL.createObjectURL;
+        const originalClick = win.HTMLAnchorElement.prototype.click;
+        win.URL.createObjectURL = (b) => { blob = b; return originalUrl.call(win.URL, b); };
+        win.HTMLAnchorElement.prototype.click = function () { if (!this.download) return originalClick.call(this); };
+        try {
+          api.cameras.select(camera);
+          api.cameras.captureSynthetic();
+          frame.contentDocument.getElementById("syntheticDownload").click();
+        } finally {
+          win.URL.createObjectURL = originalUrl;
+          win.HTMLAnchorElement.prototype.click = originalClick;
+        }
+        if (!blob) throw Error("capture produced no data");
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let text = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return { zip: btoa(text) };
+      }
+
+      const commands = {
+        async ready() {
+          const api = await waitForStudio();
+          // Every camera capture raises a "Download prepared" toast in the studio; never show it.
+          const quiet = frame.contentDocument.createElement("style");
+          quiet.textContent = "#studioNotification { display: none !important; }";
+          frame.contentDocument.head.append(quiet);
+          setChrome(true);
+          await sleep(300);
+          frameView();
+          return { version: api.version };
+        },
+        cameras({ width, height }) {
+          const api = studio();
+          const config = JSON.parse(JSON.stringify(api.cameras.config));
+          for (const camera of config.cameras) {
+            if (camera.id === "overhead" || camera.id === "wrist") camera.enabled = true;
+            camera.width = width;
+            camera.height = height;
+          }
+          api.cameras.setConfig(config);
+          return {};
+        },
+        reset({ robot, config }) {
+          studio().reset({ ...config, robotId: robot });
+          ticks = 0;
+          return {};
+        },
+        async play({ actions, speed: requested, frame_every: every = 0, frame_width: width = 640 }) {
+          const api = studio();
+          const rate = Number(requested ?? speed);
+          const tick = rate > 0 ? 1000 / (30 * rate) : 0;
+          let due = performance.now();
+          const frames = [];
+          for (const action of actions) {
+            api.step(action);
+            ticks += 1;
+            if (every && ticks % every === 0) frames.push({ tick: ticks, jpeg: sceneFrame(width) });
+            if (tick) {
+              due += tick;
+              const wait = due - performance.now();
+              if (wait > 1) await sleep(wait);
+            }
+          }
+          if (!tick) await sleep(0);
+          return { frames };
+        },
+        capture({ camera }) { return capture(camera); },
+      };
+
+      async function driver() {
+        for (;;) {
+          let command;
+          try {
+            command = await (await fetch("/api/browser/next?timeout=20")).json();
+          } catch { await sleep(500); continue; }
+          if (!command.op) continue;
+          let response;
+          try {
+            response = { id: command.id, ok: true, result: await commands[command.op](command) };
+          } catch (error) {
+            response = { id: command.id, ok: false, error: String(error?.message || error) };
+          }
+          await fetch("/api/browser/result", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(response) });
+        }
+      }
+
+      // ---------------- live view of the policy ----------------
+
+      const ICON = { running: "●", ok: "✓", failed: "✗", error: "✗", check_failed: "!" };
+      const items = [];   // {kind: "episode"|"step", ...}
+      let selected = null, follow = true, seq = 0;
+
+      async function control(action, value) {
+        await fetch("/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, value }) });
+      }
+      $("run").onclick = () => control("run");
+      $("pause").onclick = () => control("pause");
+      $("next").onclick = () => control("step");
+      $("speed").onchange = (e) => { speed = Number(e.target.value); control("speed", speed); };
+      $("studioUi").onclick = () => setChrome(!chromeStyle);
+
+      function status(text, kind = "run") { const s = $("status"); s.textContent = text; s.className = "badge " + kind; }
+
+      function renderSteps() {
+        const list = $("steps");
+        list.replaceChildren(...items.map((item, i) => {
+          const li = document.createElement("li");
+          if (item.kind === "episode") {
+            li.className = "episode";
+            li.innerHTML = `<span>Episode · seed ${item.seed}</span><span class="badge ${item.outcome ? (item.success ? "ok" : "bad") : "run"}">${item.outcome || "running"}</span>`;
+            return li;
+          }
+          li.className = `s-${item.status}` + (selected === i ? " selected" : "");
+          li.innerHTML = `<span class="icon">${ICON[item.status] || "·"}</span><span>${escape(item.name)}</span><span class="muted">${item.seconds != null ? item.seconds.toFixed(1) + " s" : ""}</span>`;
+          li.onclick = () => { selected = i; follow = i === items.length - 1; renderSteps(); renderDetail(); };
+          return li;
+        }));
+        list.querySelector(".selected")?.scrollIntoView({ block: "nearest" });
+      }
+
+      function escape(text) { return String(text).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]); }
+      function fmt(v) { if (v === undefined || v === null) return "…"; return Array.isArray(v) ? "[" + v.map((x) => typeof x === "number" ? x.toFixed(3) : x).join(", ") + "]" : typeof v === "number" ? (Number.isInteger(v) ? String(v) : Math.abs(v) < 1 ? v.toFixed(4) : v.toFixed(3)) : escape(JSON.stringify(v)); }
+
+      function project(view, world) {
+        const m = view.world_from_optical, K = view.K;
+        const d = [0, 1, 2].map((i) => world[i] - m[i][3]);
+        const c = [0, 1, 2].map((col) => m[0][col] * d[0] + m[1][col] * d[1] + m[2][col] * d[2]);
+        if (c[2] <= 0) return null;
+        return [K[0][0] * c[0] / c[2] + K[0][2], K[1][1] * c[1] / c[2] + K[1][2]];
+      }
+
+      function drawFrame(canvas, keyframe, overlays, pending = false) {
+        if (!keyframe) {
+          canvas.width = 320; canvas.height = 240;
+          const g = canvas.getContext("2d");
+          g.fillStyle = "#1b2230"; g.fillRect(0, 0, 320, 240);
+          g.fillStyle = "#8b98ab"; g.font = "14px sans-serif"; g.textAlign = "center";
+          g.fillText(pending ? "step running…" : "no keyframe", 160, 124);
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          canvas.width = img.width; canvas.height = img.height;
+          const g = canvas.getContext("2d");
+          g.drawImage(img, 0, 0);
+          g.lineWidth = Math.max(2, img.width / 220);
+          g.font = `${Math.max(11, img.width / 40)}px sans-serif`;
+          for (const o of overlays || []) {
+            g.strokeStyle = g.fillStyle = o.colour || "#ffcc00";
+            if (o.type === "point") {
+              const p = project(keyframe, o.world);
+              if (!p) continue;
+              g.beginPath(); g.arc(p[0], p[1], g.lineWidth * 3, 0, Math.PI * 2); g.stroke();
+              g.fillText(o.label, p[0] + 8, p[1] - 8);
+            } else if (o.type === "box") {
+              const corners = [];
+              for (const x of [o.min[0], o.max[0]]) for (const y of [o.min[1], o.max[1]]) for (const z of [o.min[2], o.max[2]]) corners.push(project(keyframe, [x, y, z]));
+              const ok = corners.filter(Boolean);
+              if (!ok.length) continue;
+              const xs = ok.map((p) => p[0]), ys = ok.map((p) => p[1]);
+              g.strokeRect(Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+              g.fillText(o.label, Math.min(...xs), Math.min(...ys) - 4);
+            }
+          }
+        };
+        img.src = "/files/" + keyframe.file;
+      }
+
+      function table(object) {
+        const rows = Object.entries(object || {});
+        if (!rows.length) return "<p class='muted'>none</p>";
+        return "<table>" + rows.map(([k, v]) => `<tr><td class="k">${escape(k)}</td><td>${fmt(v)}</td></tr>`).join("") + "</table>";
+      }
+
+      function renderDetail() {
+        const item = items[selected];
+        const box = $("detail");
+        if (!item || item.kind !== "step") return;
+        const checks = Object.entries(item.checks || {});
+        box.innerHTML = `
+          <h2>${ICON[item.status] || ""} ${escape(item.name)} <span class="badge ${item.status === "ok" ? "ok" : item.status === "running" ? "run" : item.status === "check_failed" ? "warn" : "bad"}">${item.status}</span></h2>
+          ${item.error ? `<pre class="fail">${escape(item.error)}</pre>` : ""}
+          <div class="frames">
+            <figure><canvas id="kfBefore"></canvas><figcaption>before · overhead</figcaption></figure>
+            <figure><canvas id="kfAfter"></canvas><figcaption>after · overhead</figcaption></figure>
+          </div>
+          <b>Checks</b>
+          ${checks.length ? "<table>" + checks.map(([k, v]) => `<tr><td class="k ${v.ok ? "pass" : "fail"}">${v.ok ? "✓" : "✗"} ${escape(k)}</td><td>${escape(Object.entries(v).filter(([x]) => x !== "ok").map(([x, y]) => `${x}=${typeof y === "number" ? y.toFixed(4) : JSON.stringify(y)}`).join("  "))}</td></tr>`).join("") + "</table>" : "<p class='muted'>none declared</p>"}
+          <b>Inputs</b>${table(item.inputs)}
+          <b>Result</b>${table(item.result)}
+          <b>State</b>
+          <table>
+            <tr><td class="k">tcp</td><td>${fmt(item.begin?.tcp)} → ${fmt(item.end?.tcp)}</td></tr>
+            <tr><td class="k">gripper</td><td>${fmt(item.begin?.gripper)} → ${fmt(item.end?.gripper)}</td></tr>
+            <tr><td class="k">holding</td><td>${fmt(item.begin?.holding)} → ${fmt(item.end?.holding)}</td></tr>
+            <tr><td class="k">sim step</td><td>${item.begin?.step} → ${item.end?.step ?? "…"}</td></tr>
+          </table>`;
+        drawFrame($("kfBefore"), item.keyframe_before, item.overlays);
+        drawFrame($("kfAfter"), item.keyframe_after, item.overlays, item.status === "running");
+      }
+
+      function onEvent(e) {
+        if (e.type === "session") {
+          $("title").textContent = `${e.rig} · ${e.task}${e.headless ? " · headless" : ""}`;
+          $("instruction").textContent = e.instruction;
+        } else if (e.type === "episode_start") {
+          items.push({ kind: "episode", seed: e.seed });
+          $("goal").textContent = "goal: " + (e.context.layout?.goal || []).map((g) => `${g.rel}(${g.a}, ${g.b})`).join("  ");
+          $("outcome").hidden = true;
+          const finished = items.filter((x) => x.kind === "episode" && x.outcome).map((x) => `seed ${x.seed}: ${x.outcome}`);
+          $("episodes").textContent = [...finished, `seed ${e.seed}: running`].join(" · ");
+          status("running");
+        } else if (e.type === "step_begin") {
+          items.push({ kind: "step", name: e.name, status: "running", inputs: e.inputs, begin: e.state, keyframe_before: e.keyframe });
+          $("current").textContent = e.name;
+          if (follow) selected = items.length - 1;
+        } else if (e.type === "step_end") {
+          const index = items.map((x) => x.kind === "step" && x.name === e.name && x.status === "running").lastIndexOf(true);
+          if (index >= 0) Object.assign(items[index], e);
+          if (follow) selected = index;
+        } else if (e.type === "episode_end") {
+          const r = e.report;
+          const episode = [...items].reverse().find((x) => x.kind === "episode");
+          if (episode) Object.assign(episode, { outcome: r.outcome, success: r.success });
+          const o = $("outcome");
+          o.hidden = false; o.textContent = `seed ${r.seed}: ${r.outcome}`; o.className = "badge " + (r.success ? "ok" : "bad");
+          const done = items.filter((x) => x.kind === "episode" && x.outcome);
+          $("episodes").textContent = done.map((x) => `seed ${x.seed}: ${x.outcome}`).join(" · ");
+          status("episode finished", r.success ? "ok" : "bad");
+        } else if (e.type === "waiting") {
+          status("paused before next step", "warn");
+        } else if (e.type === "control") {
+          status(e.paused ? "paused" : "running", e.paused ? "warn" : "run");
+        } else if (e.type === "log") {
+          const log = $("log");
+          log.textContent += e.text + "\n";
+          log.scrollTop = log.scrollHeight;
+        } else if (e.type === "session_end") {
+          status(`done · ${e.succeeded}/${e.episodes} succeeded`, e.succeeded === e.episodes ? "ok" : "bad");
+        }
+      }
+
+      async function events() {
+        for (;;) {
+          try {
+            const { events: batch } = await (await fetch(`/api/events?since=${seq}`)).json();
+            if (batch.length) {
+              batch.forEach(onEvent);
+              seq = batch[batch.length - 1].seq + 1;
+              renderSteps();
+              renderDetail();
+            }
+          } catch {}
+          await sleep(150);
+        }
+      }
+
+      driver();
+      events();
+    </script>
+  </body>
+</html>

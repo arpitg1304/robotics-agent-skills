@@ -82,6 +82,7 @@ jobs:
           python3 bin/rah doctor
           python3 -m unittest discover -s tests -v
           node --check rah/backends/armature/bridge.mjs
+          node --check rah/live/browser.mjs
       # Install the wheel into a clean venv and run it from outside the checkout, so a data
       # file missing from the package (bridge, viewer, rigs, tasks) fails here, not for users.
       - name: Installed package
@@ -96,6 +97,10 @@ jobs:
           venv/bin/rah show task stack-blocks > /dev/null
           venv/bin/rah doctor
           venv/bin/rah probe --rig armature-panda-bench > /dev/null
+          venv/bin/rah show rig armature-panda-cameras > /dev/null
+          venv/bin/rah live --help > /dev/null
+          venv/bin/rah export --help > /dev/null
+          venv/bin/python -c "from rah import policy; from rah.live import camera, session; from rah.backend import PACKAGE_DIR; assert (PACKAGE_DIR / 'viewer' / 'live.html').is_file() and (PACKAGE_DIR / 'viewer' / 'replay_static.html').is_file() and (PACKAGE_DIR / 'live' / 'browser.mjs').is_file()"
 
   evals:
     name: Eval packages

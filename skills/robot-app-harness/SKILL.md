@@ -28,7 +28,7 @@ evaluator you cannot argue with.
 It does not replace the domain skills. Load `robotics-software-principles` for structure and
 `robotics-testing` when the code needs its own tests.
 
-The method behind this loop, on any harness or on real hardware, is in the `agentic-robotics`
+The method behind this loop, on any harness or on real hardware, is in the `code-as-policy`
 skills: `physical-safety-protocol`, `task-contracts`, `step-structured-programs`,
 `failure-repair` and `trial-evaluation`.
 
@@ -36,6 +36,15 @@ The harness drives scripted applications against a simulated rig today. Learned 
 real hardware are separate skills: `lerobot` for the SO-101 and its datasets, `imitation-learning`
 and `robot-reinforcement-learning` for training policies, `robot-data-quality` for auditing
 demonstrations, and `mujoco` or `isaac-sim` for other simulators.
+
+## Two ways to run
+
+- **`rah run` / `rah verify`** (this skill's loop): an app is a `run(rig)` function executed in
+  the harness process against a device bus with an object tracker. Fast, headless.
+- **`rah live`:** a policy is its own program of named steps, run online against the ARMATURE
+  studio and shown step by step in a live page. On the camera rigs (`*-cameras`) there is no
+  tracker: the policy perceives from RGB-D images. Use the `code-as-policy` skill for this
+  mode; the evaluator, seeds, ledger and rules below are the same.
 
 ## Setup
 

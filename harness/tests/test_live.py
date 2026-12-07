@@ -1,0 +1,306 @@
+"""Tests for `rah live`: camera captures, the policy library and an end-to-end online run.
+
+The end-to-end tests need an ARMATURE checkout with the studio built (`npm run build`), Node.js
+and Chrome; they are skipped otherwise.
+
+Run from the harness directory: python3 -m unittest discover -s tests
+"""
+
+import array
+import io
+import json
+import math
+import shutil
+import struct
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.request
+import zipfile
+import zlib
+from pathlib import Path
+
+HARNESS = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(HARNESS))
+
+from rah import policy as p  # noqa: E402
+from rah.backend import BackendError, resolve_armature_home  # noqa: E402
+from rah.live.camera import decode_capture, png_pixels  # noqa: E402
+from rah.live.session import STUDIO_BUILD, LiveSession, run_live  # noqa: E402
+from rah.rig import load_rig, load_task  # noqa: E402
+
+
+def make_png(width, height, rgb):
+    """A minimal RGB PNG with one colour per pixel given as a list of (r, g, b)."""
+    raw = b"".join(b"\x00" + bytes(c for px in rgb[y * width:(y + 1) * width] for c in px) for y in range(height))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def make_bundle(ids, width, height):
+    labels = [
+        {"id": 0, "label": "background / no surface"},
+        {"id": 2, "label": "static scenery and fixtures"},
+        {"id": 1, "label": "Franka Panda", "kind": "robot", "worldPosition": [0, 0, 0]},
+        {"id": 100, "label": "blocks 1", "kind": "task-object", "worldPosition": [0.1, 0.02, 0.2]},
+        {"id": 101, "label": "blocks 2", "kind": "task-object", "worldPosition": [0.3, 0.02, 0.1]},
+        {"id": 7, "label": "Fixture", "kind": "fixture", "worldPosition": [1, 1, 1]},
+    ]
+    metadata = {
+        "simulationStep": 12, "timestamp": 0.4, "instances": {"labels": labels},
+        "cameras": [{"id": "overhead", "width": width, "height": height,
+                     "K": [[100, 0, width / 2], [0, 100, height / 2], [0, 0, 1]],
+                     "worldFromOptical": [[1, 0, 0, 0], [0, -1, 0, 1], [0, 0, -1, 0], [0, 0, 0, 1]]}],
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        bundle.writestr("metadata.json", json.dumps(metadata))
+        bundle.writestr("instances.u32", array.array("I", ids).tobytes())
+        bundle.writestr("depth.f32", array.array("f", [1.0] * len(ids)).tobytes())
+        bundle.writestr("rgb.png", make_png(width, height, [(10, 20, 30)] * len(ids)))
+    return buffer.getvalue()
+
+
+class CameraTests(unittest.TestCase):
+    def test_capture_hides_labels_poses_and_object_identity(self):
+        view = decode_capture(make_bundle([0, 2, 1, 100, 101, 7], 3, 2), seed=1)
+        text = json.dumps({k: v for k, v in view.items() if not isinstance(v, bytes)})
+        for secret in ("worldPosition", "blocks", "Panda", "label"):
+            self.assertNotIn(secret, text)
+        segments = array.array("I")
+        segments.frombytes(view["segments"])
+        self.assertEqual(list(segments[:3]), [0, 2, 1])
+        self.assertEqual(sorted(segments[3:5]), [10, 11])  # objects: anonymous IDs
+        self.assertEqual(segments[5], 2)  # fixtures fold into scenery
+        self.assertEqual(view["K"][0][0], 100)
+
+    def test_object_ids_are_shuffled_per_episode_but_stable_within_one(self):
+        ids = [100, 101] + [0] * 4
+        first = [decode_capture(make_bundle(ids, 3, 2), seed=s)["segments"][:8] for s in range(1, 9)]
+        self.assertGreater(len(set(first)), 1, "IDs never change across seeds, so they leak identity")
+        again = decode_capture(make_bundle(ids, 3, 2), seed=3)["segments"][:8]
+        self.assertEqual(first[2], again)
+
+    def test_png_round_trip(self):
+        pixels = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (9, 8, 7)]
+        width, height, channels, data = png_pixels(make_png(2, 2, pixels))
+        self.assertEqual((width, height, channels), (2, 2, 3))
+        self.assertEqual([tuple(data[i:i + 3]) for i in range(0, 12, 3)], pixels)
+
+
+def make_view(width, height, segments, colours, depth=1.0):
+    view = p.View("overhead", width, height, [[200, 0, width / 2], [0, 200, height / 2], [0, 0, 1]],
+                  [[1, 0, 0, 0.0], [0, 0, -1, 1.0], [0, 1, 0, 0.0], [0, 0, 0, 1]], 0,
+                  array.array("f", [depth] * (width * height)), array.array("I", segments), b"")
+    view._rgb = bytes(c for px in colours for c in px)
+    return view
+
+
+class PolicyHelperTests(unittest.TestCase):
+    def test_projection_round_trip(self):
+        view = make_view(8, 6, [0] * 48, [(0, 0, 0)] * 48)
+        world = view.pixel_to_world(5, 2, 0.75)
+        u, v = view.world_to_pixel(world)
+        self.assertAlmostEqual(u, 5, places=6)
+        self.assertAlmostEqual(v, 2, places=6)
+        self.assertAlmostEqual(world[1], 1.0 - 0.75)  # camera at y = 1 looking down
+
+    def test_assign_by_colour_uses_hue_and_each_segment_once(self):
+        # Washed-out renderings of terracotta, blue and green: far in RGB, close in hue.
+        segments = [10] * 4 + [11] * 4 + [12] * 4
+        colours = [(237, 182, 148)] * 4 + [(195, 220, 232)] * 4 + [(220, 229, 197)] * 4
+        view = make_view(4, 3, segments, colours)
+        found = p.assign_by_colour(p.objects(view, min_pixels=1),
+                                   {"a": "#db7757", "b": "#76b7e6", "c": "#b5d47a"})
+        self.assertEqual([found[n][0].id for n in "abc"], [10, 11, 12])
+        self.assertTrue(all(found[n][1] < 25 for n in "abc"))
+
+    def test_missing_object_is_reported_not_invented(self):
+        view = make_view(2, 2, [10] * 4, [(237, 182, 148)] * 4)
+        found = p.assign_by_colour(p.objects(view, min_pixels=1), {"a": "#db7757", "b": "#76b7e6"})
+        self.assertIsNotNone(found["a"][0])
+        self.assertIsNone(found["b"][0])
+
+    def test_objects_exclude_robot_and_scenery(self):
+        view = make_view(3, 1, [1, 2, 10], [(0, 0, 0)] * 3)
+        self.assertEqual([s.id for s in p.objects(view, min_pixels=1)], [10])
+
+    def test_fit_box_and_top_points(self):
+        box = p.fit_box([[0, 0, 0], [0.04, 0.02, 0.04], [0.02, 0.01, 0.02]], trim=0)
+        self.assertEqual(box.centre, [0.02, 0.01, 0.02])
+        self.assertIsNone(p.fit_box([]))
+        self.assertAlmostEqual(p.horizontal_distance([0, 5, 0], [3, 9, 4]), 5)
+        self.assertLess(p.hue_difference((255, 0, 0), (255, 10, 0)), 5)
+        self.assertAlmostEqual(p.hue_difference((255, 0, 0), (0, 255, 255)), 180)
+
+
+class ExportTests(unittest.TestCase):
+    def make_run(self, root):
+        run = root / "runs" / "r1"
+        episode = run / "episode-7"
+        (episode / "keyframes").mkdir(parents=True)
+        (episode / "frames").mkdir()
+        same = make_png(1, 1, [(1, 2, 3)])
+        (episode / "keyframes" / "000-before.png").write_bytes(same)
+        (episode / "keyframes" / "000-after.png").write_bytes(same)
+        (episode / "keyframes" / "001-after.png").write_bytes(make_png(1, 1, [(9, 9, 9)]))
+        (episode / "frames" / "000006.jpg").write_bytes(b"jpeg")
+        steps = [
+            {"name": "locate", "status": "ok", "checks": {}, "begin": {"step": 0}, "end": {"step": 0},
+             "keyframe_before": {"file": "episode-7/keyframes/000-before.png"},
+             "keyframe_after": {"file": "episode-7/keyframes/000-after.png"}},
+            {"name": "grasp", "status": "failed", "checks": {"holding": {"ok": False}}, "begin": {"step": 0},
+             "end": {"step": 12}, "keyframe_before": None,
+             "keyframe_after": {"file": "episode-7/keyframes/001-after.png"}},
+        ]
+        (episode / "steps.jsonl").write_text("\n".join(json.dumps(s) for s in steps) + "\n")
+        report = {"rig": "rig", "task": "task", "instruction": "Do it.", "app": "/secret/home/policy.py",
+                  "app_digest": "abc", "split": "dev", "backend": {"backend": "armature", "home": "/secret/home"},
+                  "episodes": [{"seed": 7, "outcome": "app_error", "success": False, "progress": 0.1, "goal": [],
+                                "app_error": "Traceback /secret/home", "steps": 12}]}
+        (run / "report.json").write_text(json.dumps(report))
+        return run
+
+    def test_export_writes_a_self_contained_page_without_local_paths(self):
+        from rah.export import export
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run = self.make_run(Path(tmp))
+            page = export(run, Path(tmp) / "site")
+            site = page.parent
+            replay_text = (site / "replay.json").read_text()
+            replay = json.loads(replay_text)
+            self.assertEqual(replay["report"]["outcome"], "app_error")
+            self.assertEqual([s["name"] for s in replay["steps"]], ["locate", "grasp"])
+            self.assertNotIn("/secret", replay_text)
+            self.assertEqual(replay["frames"], [{"tick": 6, "file": "frames/000006.jpg"}])
+            # Identical keyframes are stored once; every referenced file exists.
+            self.assertEqual(len(list((site / "keyframes").glob("*.png"))), 2)
+            for step in replay["steps"]:
+                for key in ("keyframe_before", "keyframe_after"):
+                    if step[key]:
+                        self.assertTrue((site / step[key]["file"]).is_file())
+            self.assertIn("rah replay", page.read_text())
+
+    def test_export_reports_a_missing_seed(self):
+        from rah.export import export
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run = self.make_run(Path(tmp))
+            with self.assertRaisesRegex(BackendError, "seed 3"):
+                export(run, Path(tmp) / "site", seed=3)
+
+
+def live_available():
+    try:
+        home = resolve_armature_home()
+    except BackendError:
+        return False
+    return (home / STUDIO_BUILD).is_file() and bool(shutil.which("node"))
+
+
+POLICY = '''
+from rah import policy as p
+
+def main(ctx):
+    assert "tracker_id" not in str(ctx.layout["parts"]), "tracker ids must not reach a camera policy"
+    with p.step("look", camera="overhead") as s:
+        p.move_to([-0.2, 0.45, 0.0], speed=0.4)
+        view = p.look("overhead")
+        found = p.objects(view)
+        s.result["objects"] = len(found)
+        s.result["max_id"] = max(view.segments)
+        s.check("three objects", len(found) == 3)
+        wrist = p.look("wrist")
+        s.result["wrist_pixels"] = wrist.width * wrist.height
+        s.show_point("first", p.centroid(found[0].world_points()))
+    with p.step("fail on purpose") as s:
+        s.require("impossible", False, value=1)
+
+p.run(main)
+'''
+
+
+@unittest.skipUnless(live_available(), "needs ARMATURE with the studio built (npm run build), Node.js and Chrome")
+class LiveEndToEndTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.policy = self.tmp / "policy.py"
+        self.policy.write_text(POLICY)
+        self.rig = load_rig("armature-panda-cameras")
+        self.task = load_task("transfer-blocks")
+
+    def run_live(self, **kwargs):
+        try:
+            return run_live(self.rig, self.task, str(self.policy), [1], self.tmp / "runs" / "one", headless=True,
+                            speed=0, timeout_s=120, split="dev", note="test", keep_open=False, **kwargs)
+        except BackendError as error:
+            if "did not connect" in str(error):
+                self.skipTest(f"no usable Chrome: {error}")
+            raise
+
+    def test_policy_runs_online_with_camera_perception_and_recorded_steps(self):
+        summary = self.run_live(step_mode=False)
+        report = summary["episodes"][0]
+        self.assertEqual(summary["mode"], "live")
+        self.assertEqual([s["name"] for s in report["policy_steps"]], ["look", "fail on purpose"])
+        self.assertEqual(report["policy_steps"][1]["status"], "failed")
+        self.assertEqual(report["first_failed_step"], "fail on purpose")
+        self.assertEqual(report["outcome"], "app_error")
+        episode = self.tmp / "runs" / "one" / "episode-1"
+        steps = [json.loads(line) for line in (episode / "steps.jsonl").read_text().splitlines()]
+        look = steps[0]
+        self.assertEqual(look["result"]["objects"], 3)
+        self.assertLess(look["result"]["max_id"], 100, "studio instance IDs leaked to the policy")
+        self.assertTrue(look["checks"]["three objects"]["ok"])
+        self.assertEqual(look["overlays"][0]["type"], "point")
+        self.assertGreater(look["end"]["step"], look["begin"]["step"])
+        for key in ("keyframe_before", "keyframe_after"):
+            self.assertTrue((self.tmp / "runs" / "one" / look[key]["file"]).stat().st_size > 1000)
+        ledger = json.loads((self.tmp / "runs" / "ledger.jsonl").read_text().splitlines()[-1])
+        self.assertEqual(ledger["mode"], "live")
+
+    def test_step_mode_holds_each_step_until_released(self):
+        session = LiveSession(self.rig, self.task, self.tmp / "runs" / "two", headless=True, speed=0, step_mode=True)
+        try:
+            url = session.start()
+        except BackendError as error:
+            self.skipTest(f"no usable Chrome: {error}")
+        self.addCleanup(session.close)
+        result = {}
+        worker = threading.Thread(
+            target=lambda: result.update(session.run_episode(1, [sys.executable, str(self.policy)], self.tmp, 120)))
+        worker.start()
+
+        def wait_for(kind, count):
+            for _ in range(600):
+                if sum(e["type"] == kind for e in session.events_since(0)) >= count:
+                    return True
+                time.sleep(0.1)
+            return False
+
+        def control(action):
+            request = urllib.request.Request(url + "api/control", data=json.dumps({"action": action}).encode(),
+                                             headers={"Content-Type": "application/json"})
+            urllib.request.urlopen(request).read()
+
+        self.assertTrue(wait_for("waiting", 1), "policy was not held before its first step")
+        self.assertEqual(sum(e["type"] == "step_begin" for e in session.events_since(0)), 0)
+        control("step")
+        self.assertTrue(wait_for("waiting", 2), "policy was not held before its second step")
+        self.assertEqual(sum(e["type"] == "step_end" for e in session.events_since(0)), 1)
+        control("run")
+        worker.join(120)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(len(result["report"]["policy_steps"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

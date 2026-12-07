@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: vlm-judge-for-success
+expected_outcome: |
+  The agent explains that VLM judges are unreliable for contact-dependent success and should be advisory, recommends geometric predicates on measured state (distance to target, gripper contact, height) as the primary checks, and if a model is used: a fixed budget, one yes/no question about one relation, 'cannot tell' treated as unknown, never overruling a geometric check.

@@ -10,7 +10,7 @@
 ![ROS](https://img.shields.io/badge/ROS1%20%2B%20ROS2-supported-orange)
 ![Agent Format](https://img.shields.io/badge/format-SKILL.md-purple)
 
-[Skills](#-skills) · [Agent harness](#-agent-harness-experimental) · [Evidence](#-evidence-same-prompt-with-and-without-skills) · [Using skills with your agent](#-using-skills-with-your-agent) · [Contributing](CONTRIBUTING.md)
+[Agentic robotics](#-agentic-robotics) · [Skills](#-skills) · [Agent harness](#-agent-harness-experimental) · [Evidence](#-evidence-same-prompt-with-and-without-skills) · [Using skills with your agent](#-using-skills-with-your-agent) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -26,6 +26,50 @@ cannot tell whether its robot code actually works. This repository addresses bot
 | **What** | 24 `SKILL.md` files an agent loads as context: ROS1/ROS2, perception, testing, bringup, Docker, security, robot learning, simulation, and the method for agentic work on robots | `rah`: a closed loop where the agent probes a rig, writes the app, runs it in simulation and iterates until it passes seeds it never tuned against |
 | **Status** | Stable | Experimental |
 | **Start** | [Install](#install) as a Claude Code plugin, with `npx skills`, or with `install.sh` | [Try it](#try-it) with `pip install ./harness` |
+
+## 🧠 Agentic robotics
+
+**New:** skills that teach a coding agent *how to work* on a robot, not just what to know.
+What to do before anything moves, how to decide what success means, and how to repair and
+evaluate a program without fooling itself. They work on any harness: a simulator, ROS 2,
+LeRobot, an MCP server, or this repo's `rah`.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/agentic-robotics/stack-blocks-seed109-success.gif" width="100%" alt="Held-out seed 109: the Panda picks three blocks and stacks them on the target in order; the report shows success."></td>
+<td width="50%"><img src="docs/assets/agentic-robotics/stack-blocks-seed108-slipped.gif" width="100%" alt="Held-out seed 108: the third block lands on the stack, then slides off when the gripper opens; the report shows slipped."></td>
+</tr>
+<tr>
+<td>Held-out seed 109: success.</td>
+<td>Held-out seed 108: the one failure, predicted by the agent.</td>
+</tr>
+</table>
+
+An example run in ARMATURE with an early version of these skills: the agent wrote a task
+contract, checked its sensor integration with belief claims before writing task code, and
+built a program for a simulated Franka Panda that stacks three blocks. It scored 9/10 on
+held-out seeds, and its one failure (right) was a near-miss it had already diagnosed from its
+own step records before running the held-out seeds.
+
+```text
+/plugin install agentic-robotics --marketplace arpitg1304/robotics-agent-skills
+```
+
+| Skill | Covers |
+| --- | --- |
+| [agentic-robotics](skills/agentic-robotics/SKILL.md) | Entry point: which method skill fits each phase of robot work |
+| [physical-safety-protocol](skills/physical-safety-protocol/SKILL.md) | Consent per motion, previews with numbers, small first motions, stop first, levels of autonomy |
+| [rig-onboarding](skills/rig-onboarding/SKILL.md) | Brief vs discovery, camera roles from images, one approved motion check, a versioned rig record |
+| [task-contracts](skills/task-contracts/SKILL.md) | Goal relations, independent verifiers, unknown outcomes, development and held-out trials |
+| [step-structured-programs](skills/step-structured-programs/SKILL.md) | Named steps that record state and expectations, claims, convergence instead of fixed waits |
+| [failure-repair](skills/failure-repair/SKILL.md) | Earliest failing step, object-frame geometry, perception vs motion, one change at a time |
+| [trial-evaluation](skills/trial-evaluation/SKILL.md) | Trial budgets, Wilson intervals, paired comparisons, honest result reports (with a stats script) |
+
+This is an illustration of the method, not evidence that the skills improve results: it is one
+run of one agent on one task, in simulation. Whether the suite makes agents measurably better
+than the `rah` harness skill alone is still being evaluated. The run's contract, notes, program
+and reports are in [evals/agentic-robotics-stack-blocks](evals/agentic-robotics-stack-blocks/),
+with a command to reproduce it.
 
 ## 📚 Skills
 
@@ -120,44 +164,8 @@ cd robotics-agent-skills
 | [isaac-sim](skills/isaac-sim/SKILL.md) | NVIDIA Isaac Sim and Isaac Lab: USD assets, URDF import, environments, tiled cameras, Mimic |
 | [robot-app-harness](skills/robot-app-harness/SKILL.md) | The `rah` loop: probing rigs, device drivers, simulated runs, evaluator reports, held-out verification |
 
-**Agentic robotics** · plugin `agentic-robotics`
-
-The method for a coding agent doing physical trial-and-error, on any harness: what to do
-before anything moves, how to decide what success means, and how to repair and evaluate
-without fooling itself.
-
-| Skill | Covers |
-| --- | --- |
-| [agentic-robotics](skills/agentic-robotics/SKILL.md) | Entry point: which method skill fits each phase of robot work |
-| [physical-safety-protocol](skills/physical-safety-protocol/SKILL.md) | Consent per motion, previews with numbers, small first motions, stop first, levels of autonomy |
-| [rig-onboarding](skills/rig-onboarding/SKILL.md) | Brief vs discovery, camera roles from images, one approved motion check, a versioned rig record |
-| [task-contracts](skills/task-contracts/SKILL.md) | Goal relations, independent verifiers, unknown outcomes, development and held-out trials |
-| [step-structured-programs](skills/step-structured-programs/SKILL.md) | Named steps that record state and expectations, claims, convergence instead of fixed waits |
-| [failure-repair](skills/failure-repair/SKILL.md) | Earliest failing step, object-frame geometry, perception vs motion, one change at a time |
-| [trial-evaluation](skills/trial-evaluation/SKILL.md) | Trial budgets, Wilson intervals, paired comparisons, honest result reports (with a stats script) |
-
-**What it looks like.** An example run in ARMATURE: an agent working with an early version of
-these skills and the `rah` harness wrote a task contract, checked its sensor integration with
-belief claims before writing task code, and built a simulated Franka Panda program that stacks
-three blocks. It scored 9/10 on held-out seeds. Its one failure was a near-miss it had already
-diagnosed from its own step records before running the held-out seeds.
-
-<table>
-<tr>
-<td width="50%"><img src="docs/assets/agentic-robotics/stack-blocks-seed109-success.gif" width="100%" alt="Held-out seed 109: the Panda picks three blocks and stacks them on the target in order; the report shows success."></td>
-<td width="50%"><img src="docs/assets/agentic-robotics/stack-blocks-seed108-slipped.gif" width="100%" alt="Held-out seed 108: the third block lands on the stack, then slides off when the gripper opens; the report shows slipped."></td>
-</tr>
-<tr>
-<td>Held-out seed 109: success.</td>
-<td>Held-out seed 108: the predicted failure.</td>
-</tr>
-</table>
-
-This is an illustration of the method, not evidence that the skills improve results: it is one
-run of one agent on one task, in simulation. Whether the suite makes agents measurably better
-than the `rah` harness skill alone is still being evaluated. The run's contract, notes, program
-and reports are in [evals/agentic-robotics-stack-blocks](evals/agentic-robotics-stack-blocks/),
-with a command to reproduce it.
+**Agentic robotics** · plugin `agentic-robotics`: the method skills, described
+[above](#-agentic-robotics).
 
 ### Recommended bundles
 

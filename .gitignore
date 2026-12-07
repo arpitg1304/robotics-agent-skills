@@ -53,3 +53,10 @@ skills/robotics-data-pipelines/
 # Eval artifacts (biased run kept locally, not pushed)
 evals/with-skills-biased/
 evals/AGENT_PROMPT_WITH_SKILLS.md
+
+# Skill eval outputs (claude plugin eval, skill-creator workspaces)
+skills/*/evals/results/
+*-workspace/
+
+# Step logs written by the agentic-robotics example app when it runs
+evals/agentic-robotics-stack-blocks/app/logs/

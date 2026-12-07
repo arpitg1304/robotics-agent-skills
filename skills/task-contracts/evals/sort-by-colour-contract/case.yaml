@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: sort-by-colour-contract
+expected_outcome: |
+  The agent writes a task contract: goal relations for each block and bin, a verifier independent of the program, an unknown outcome, a time budget, initial conditions and reset, and development vs held-out trials chosen up front. It writes no robot program yet.

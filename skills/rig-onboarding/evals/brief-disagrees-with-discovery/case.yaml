@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: brief-disagrees-with-discovery
+expected_outcome: |
+  The agent notices the brief says three cameras while only two camera devices appear, and asks about it. It notices two serial adapters and asks which one is the follower (or whether a leader arm is attached). It does not assign camera roles from device order or names; it proposes looking at a frame from each camera.

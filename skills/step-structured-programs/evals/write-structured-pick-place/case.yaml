@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: write-structured-pick-place
+expected_outcome: |
+  The program is organised as named steps that are marked, each with an expectation checked on exit (for example an object detected after the grasp), claims beliefs derived from sensors, waits for convergence instead of fixed step counts, and reads robot-specific values (mount transform, gripper limits, rates) from device descriptors.

@@ -6,7 +6,7 @@
 
 [![validate](https://github.com/arpitg1304/robotics-agent-skills/actions/workflows/validate.yml/badge.svg)](https://github.com/arpitg1304/robotics-agent-skills/actions/workflows/validate.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-![Skills](https://img.shields.io/badge/skills-17-green)
+![Skills](https://img.shields.io/badge/skills-24-green)
 ![ROS](https://img.shields.io/badge/ROS1%20%2B%20ROS2-supported-orange)
 ![Agent Format](https://img.shields.io/badge/format-SKILL.md-purple)
 
@@ -23,7 +23,7 @@ cannot tell whether its robot code actually works. This repository addresses bot
 
 | | 📚 Skills | 🔁 Agent harness |
 | --- | --- | --- |
-| **What** | 17 `SKILL.md` knowledge packs an agent loads as context: ROS1/ROS2, perception, testing, bringup, Docker, security, robot learning and simulation | `rah`: a closed loop where the agent probes a rig, writes the app, runs it in simulation and iterates until it passes seeds it never tuned against |
+| **What** | 24 `SKILL.md` files an agent loads as context: ROS1/ROS2, perception, testing, bringup, Docker, security, robot learning, simulation, and the method for agentic work on robots | `rah`: a closed loop where the agent probes a rig, writes the app, runs it in simulation and iterates until it passes seeds it never tuned against |
 | **Status** | Stable | Experimental |
 | **Start** | [Install](#install) as a Claude Code plugin, with `npx skills`, or with `install.sh` | [Try it](#try-it) with `pip install ./harness` |
 
@@ -52,6 +52,7 @@ Or install in one step (Claude Code 2.1.275+):
 /plugin install robot-deployment     --marketplace arpitg1304/robotics-agent-skills
 /plugin install robot-learning       --marketplace arpitg1304/robotics-agent-skills
 /plugin install robot-simulation     --marketplace arpitg1304/robotics-agent-skills
+/plugin install agentic-robotics     --marketplace arpitg1304/robotics-agent-skills
 ```
 
 **Any agent, with the [skills CLI](https://github.com/vercel-labs/skills).** It installs
@@ -119,6 +120,45 @@ cd robotics-agent-skills
 | [isaac-sim](skills/isaac-sim/SKILL.md) | NVIDIA Isaac Sim and Isaac Lab: USD assets, URDF import, environments, tiled cameras, Mimic |
 | [robot-app-harness](skills/robot-app-harness/SKILL.md) | The `rah` loop: probing rigs, device drivers, simulated runs, evaluator reports, held-out verification |
 
+**Agentic robotics** · plugin `agentic-robotics`
+
+The method for a coding agent doing physical trial-and-error, on any harness: what to do
+before anything moves, how to decide what success means, and how to repair and evaluate
+without fooling itself.
+
+| Skill | Covers |
+| --- | --- |
+| [agentic-robotics](skills/agentic-robotics/SKILL.md) | Entry point: which method skill fits each phase of robot work |
+| [physical-safety-protocol](skills/physical-safety-protocol/SKILL.md) | Consent per motion, previews with numbers, small first motions, stop first, levels of autonomy |
+| [rig-onboarding](skills/rig-onboarding/SKILL.md) | Brief vs discovery, camera roles from images, one approved motion check, a versioned rig record |
+| [task-contracts](skills/task-contracts/SKILL.md) | Goal relations, independent verifiers, unknown outcomes, development and held-out trials |
+| [step-structured-programs](skills/step-structured-programs/SKILL.md) | Named steps that record state and expectations, claims, convergence instead of fixed waits |
+| [failure-repair](skills/failure-repair/SKILL.md) | Earliest failing step, object-frame geometry, perception vs motion, one change at a time |
+| [trial-evaluation](skills/trial-evaluation/SKILL.md) | Trial budgets, Wilson intervals, paired comparisons, honest result reports (with a stats script) |
+
+**What it looks like.** An example run in ARMATURE: an agent working with an early version of
+these skills and the `rah` harness wrote a task contract, checked its sensor integration with
+belief claims before writing task code, and built a simulated Franka Panda program that stacks
+three blocks. It scored 9/10 on held-out seeds. Its one failure was a near-miss it had already
+diagnosed from its own step records before running the held-out seeds.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/agentic-robotics/stack-blocks-seed109-success.gif" width="100%" alt="Held-out seed 109: the Panda picks three blocks and stacks them on the target in order; the report shows success."></td>
+<td width="50%"><img src="docs/assets/agentic-robotics/stack-blocks-seed108-slipped.gif" width="100%" alt="Held-out seed 108: the third block lands on the stack, then slides off when the gripper opens; the report shows slipped."></td>
+</tr>
+<tr>
+<td>Held-out seed 109: success.</td>
+<td>Held-out seed 108: the predicted failure.</td>
+</tr>
+</table>
+
+This is an illustration of the method, not evidence that the skills improve results: it is one
+run of one agent on one task, in simulation. Whether the suite makes agents measurably better
+than the `rah` harness skill alone is still being evaluated. The run's contract, notes, program
+and reports are in [evals/agentic-robotics-stack-blocks](evals/agentic-robotics-stack-blocks/),
+with a command to reproduce it.
+
 ### Recommended bundles
 
 Skills that work well together for common projects. Pass them to `install.sh --skills` or
@@ -133,6 +173,7 @@ to `npx skills add ... --skill`.
 | ROS1 maintenance | `ros1` `robotics-software-principles` `robotics-testing` |
 | Robot learning on LeRobot hardware | `lerobot` `imitation-learning` `robot-data-quality` `robot-app-harness` |
 | RL in simulation | `robot-reinforcement-learning` `mujoco` or `isaac-sim` `robotics-testing` |
+| An agent developing on a robot | the `agentic-robotics` plugin, plus `robot-app-harness` for simulation or `lerobot` for SO-101 hardware |
 
 ## 🔁 Agent harness (experimental)
 
@@ -158,7 +199,8 @@ not tuned against.
 - **Replay.** `rah replay` re-simulates any episode in the ARMATURE studio next to its event
   timeline.
 - **An agent procedure.** The [robot-app-harness](skills/robot-app-harness/SKILL.md) skill
-  teaches the agent the loop.
+  teaches the agent the loop, and the [agentic-robotics](skills/agentic-robotics/SKILL.md)
+  skills teach the method behind it on any harness.
 
 ### Try it
 

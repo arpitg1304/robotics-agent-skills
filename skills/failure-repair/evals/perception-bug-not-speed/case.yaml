@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: perception-bug-not-speed
+expected_outcome: |
+  The agent reads the belief check (around 40 mm position error on every seed) as a perception or sensor-integration problem, not a speed problem: the object position estimate is wrong before any motion, likely the tracker mount transform or frame. It points to the earliest step (locate), proposes a cheap test of the transform, and does not just slow the approach.

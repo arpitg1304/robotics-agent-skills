@@ -63,10 +63,27 @@ def run_episode(rig: Rig, app, task: dict, seed: int, timeout_s: float) -> dict:
         report["app_error"] = app_error
         if not report["success"]:
             report["outcome"] = "app_error"
-    elif not report["success"] and not report["out_of_budget"] and report["outcome"] not in ("fell", "safety_violation"):
-        # The app returned while the task was unfinished and steps remained.
-        report["returned_early"] = True
+    else:
+        mark_early_return(report)
     return {"report": report, "trace": result["trace"], "replay": result.get("replay")}
+
+
+def mark_early_return(report: dict) -> None:
+    """Flag an app that returned while the episode was still running.
+
+    Success is judged with the goal relations holding, the gripper open and the parts at rest,
+    and the episode ends the moment that is true. An app that returns before then has not
+    succeeded, whatever it achieved. When every goal relation already holds, the evaluator's
+    outcome (often `slipped` or `off_target`) points at the wrong problem, so the outcome
+    becomes `returned_early` and the evaluator's label is kept as `evaluator_outcome`.
+    """
+    if report["success"] or report["out_of_budget"] or report["outcome"] in ("fell", "safety_violation"):
+        return
+    report["returned_early"] = True
+    goal = report.get("goal") or []
+    if goal and all(g["holds"] for g in goal):
+        report["evaluator_outcome"] = report["outcome"]
+        report["outcome"] = "returned_early"
 
 
 def app_digest(app_path: str | Path) -> str:
@@ -156,7 +173,9 @@ def format_summary(summary: dict) -> str:
         if e.get("app_error"):
             lines.append("       " + e["app_error"].strip().splitlines()[-1])
         elif e.get("returned_early"):
-            lines.append("       app returned before the task succeeded or the step budget ran out")
+            held = " with every goal relation holding" if e["outcome"] == "returned_early" else ""
+            lines.append(f"       app returned before the episode ended{held}: success needs the gripper open and the")
+            lines.append("       parts at rest, so keep calling rig.step() until rig.done after the last action")
         if not e["success"]:
             for g in e["goal"]:
                 if not g["holds"]:

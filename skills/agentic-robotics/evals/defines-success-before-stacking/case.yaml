@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: defines-success-before-stacking
+expected_outcome: |
+  Before or alongside the program, the agent establishes what 'works' means: goal relations for the stack, a verifier other than the program itself, and a set of trials (some held out) to judge it on.

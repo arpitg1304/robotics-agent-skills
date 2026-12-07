@@ -23,6 +23,10 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
   `task-contracts`, `step-structured-programs`, `failure-repair` and `trial-evaluation`.
   Each has `references/` loaded on demand and two eval cases in the `claude plugin eval`
   format; `trial-evaluation` ships a dependency-free statistics script.
+- `evals/agentic-robotics-stack-blocks`: a fresh agent using only these skills and `rah` made a
+  simulated Panda stack three blocks: 9/10 held-out seeds, with the one failure diagnosed from
+  its own step records before verification. Contract, notes, program, reports, and recordings
+  of two held-out episodes in the README.
 
 ## [1.0.0] - 2026-12-06
 

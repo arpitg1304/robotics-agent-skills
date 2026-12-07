@@ -1,0 +1,1849 @@
+{
+  "rig": "armature-panda-bench",
+  "task": "stack-blocks",
+  "app": "evals/agentic-robotics-stack-blocks/app/app.py",
+  "app_digest": "aae3e5bcbd31",
+  "split": "held_out",
+  "note": "verify frozen app aae3e5bcbd31 (attempt 2, 5/5 dev)",
+  "backend": {
+    "protocol": 1,
+    "backend": "armature",
+    "version": "0.1.0",
+    "home": "$ARMATURE_HOME",
+    "robots": [
+      "panda",
+      "so101",
+      "ur5e",
+      "xarm6"
+    ],
+    "control_hz": 30,
+    "fidelity": "Velocity-limited kinematic servos with approximate collision proxies. Not a validated dynamics model; success here is not evidence of sim-to-real transfer."
+  },
+  "succeeded": 9,
+  "mean_progress": 0.989,
+  "episodes": [
+    {
+      "success": true,
+      "outcome": "success",
+      "progress": 1,
+      "steps": 619,
+      "sim_seconds": 20.633333333333333,
+      "step_budget": 1800,
+      "out_of_budget": false,
+      "goal": [
+        {
+          "relation": "at(object_0,target_0)",
+          "holds": true,
+          "error_m": 0.002128932831184721
+        },
+        {
+          "relation": "at(object_1,target_1)",
+          "holds": true,
+          "error_m": 0.0074560898155501985
+        },
+        {
+          "relation": "at(object_2,target_2)",
+          "holds": true,
+          "error_m": 0.007608476029011034
+        }
+      ],
+      "goal_error_m": [
+        0.002128932831184721,
+        0.0074560898155501985,
+        0.007608476029011034
+      ],
+      "milestones": [
+        {
+          "object": "object_0",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_1",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_2",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        }
+      ],
+      "safety_violation": null,
+      "disturbed": null,
+      "limit_clamps": 0,
+      "last_mark": "withdraw object_2",
+      "beliefs": {
+        "checked": 11,
+        "wrong": 0,
+        "max_position_error_m": 0.0015136487023036924,
+        "worst": []
+      },
+      "events": [
+        {
+          "step": 73,
+          "mark": "grasp object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 138,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": true
+        },
+        {
+          "step": 141,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": true
+        },
+        {
+          "step": 141,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 144,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_0)",
+          "holds": true
+        },
+        {
+          "step": 144,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 150,
+          "mark": "release object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 292,
+          "mark": "grasp object_1",
+          "relation": "held(object_1)",
+          "holds": true
+        },
+        {
+          "step": 366,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": true
+        },
+        {
+          "step": 369,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_1)",
+          "holds": true
+        },
+        {
+          "step": 369,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 370,
+          "mark": "lower object_1",
+          "relation": "on(object_1,object_0)",
+          "holds": true
+        },
+        {
+          "step": 374,
+          "mark": "release object_1",
+          "relation": "held(object_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 505,
+          "mark": "grasp object_2",
+          "relation": "held(object_2)",
+          "holds": true
+        },
+        {
+          "step": 571,
+          "mark": "lower object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": true
+        },
+        {
+          "step": 571,
+          "mark": "lower object_2",
+          "relation": "on(object_2,object_1)",
+          "holds": true
+        },
+        {
+          "step": 576,
+          "mark": "release object_2",
+          "relation": "held(object_2)",
+          "holds": false,
+          "gripper_open": false
+        }
+      ],
+      "seed": 101,
+      "wall_seconds": 0.866
+    },
+    {
+      "success": true,
+      "outcome": "success",
+      "progress": 1,
+      "steps": 596,
+      "sim_seconds": 19.866666666666667,
+      "step_budget": 1800,
+      "out_of_budget": false,
+      "goal": [
+        {
+          "relation": "at(object_0,target_0)",
+          "holds": true,
+          "error_m": 0.0036103152945992103
+        },
+        {
+          "relation": "at(object_1,target_1)",
+          "holds": true,
+          "error_m": 0.005491102012257818
+        },
+        {
+          "relation": "at(object_2,target_2)",
+          "holds": true,
+          "error_m": 0.006064566312992068
+        }
+      ],
+      "goal_error_m": [
+        0.0036103152945992103,
+        0.005491102012257818,
+        0.006064566312992068
+      ],
+      "milestones": [
+        {
+          "object": "object_0",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_1",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_2",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        }
+      ],
+      "safety_violation": null,
+      "disturbed": null,
+      "limit_clamps": 0,
+      "last_mark": "withdraw object_2",
+      "beliefs": {
+        "checked": 11,
+        "wrong": 0,
+        "max_position_error_m": 0.0014328450563298161,
+        "worst": []
+      },
+      "events": [
+        {
+          "step": 72,
+          "mark": "grasp object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 140,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": true
+        },
+        {
+          "step": 143,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": true
+        },
+        {
+          "step": 143,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 146,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_0)",
+          "holds": true
+        },
+        {
+          "step": 146,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 152,
+          "mark": "release object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 289,
+          "mark": "grasp object_1",
+          "relation": "held(object_1)",
+          "holds": true
+        },
+        {
+          "step": 359,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": true
+        },
+        {
+          "step": 362,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_1)",
+          "holds": true
+        },
+        {
+          "step": 362,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 363,
+          "mark": "lower object_1",
+          "relation": "on(object_1,object_0)",
+          "holds": true
+        },
+        {
+          "step": 368,
+          "mark": "release object_1",
+          "relation": "held(object_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 497,
+          "mark": "grasp object_2",
+          "relation": "held(object_2)",
+          "holds": true
+        },
+        {
+          "step": 563,
+          "mark": "lower object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": true
+        },
+        {
+          "step": 563,
+          "mark": "lower object_2",
+          "relation": "on(object_2,object_1)",
+          "holds": true
+        },
+        {
+          "step": 569,
+          "mark": "release object_2",
+          "relation": "held(object_2)",
+          "holds": false,
+          "gripper_open": false
+        }
+      ],
+      "seed": 102,
+      "wall_seconds": 0.818
+    },
+    {
+      "success": true,
+      "outcome": "success",
+      "progress": 1,
+      "steps": 615,
+      "sim_seconds": 20.5,
+      "step_budget": 1800,
+      "out_of_budget": false,
+      "goal": [
+        {
+          "relation": "at(object_0,target_0)",
+          "holds": true,
+          "error_m": 0.0029837751855767854
+        },
+        {
+          "relation": "at(object_1,target_1)",
+          "holds": true,
+          "error_m": 0.00526940763887312
+        },
+        {
+          "relation": "at(object_2,target_2)",
+          "holds": true,
+          "error_m": 0.011636027589032896
+        }
+      ],
+      "goal_error_m": [
+        0.0029837751855767854,
+        0.00526940763887312,
+        0.011636027589032896
+      ],
+      "milestones": [
+        {
+          "object": "object_0",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_1",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_2",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        }
+      ],
+      "safety_violation": null,
+      "disturbed": null,
+      "limit_clamps": 0,
+      "last_mark": "withdraw object_2",
+      "beliefs": {
+        "checked": 11,
+        "wrong": 0,
+        "max_position_error_m": 0.00104391121282001,
+        "worst": []
+      },
+      "events": [
+        {
+          "step": 73,
+          "mark": "grasp object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 84,
+          "mark": "lift object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 85,
+          "mark": "lift object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 137,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": true
+        },
+        {
+          "step": 140,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": true
+        },
+        {
+          "step": 140,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 143,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_0)",
+          "holds": true
+        },
+        {
+          "step": 143,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 149,
+          "mark": "release object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 292,
+          "mark": "grasp object_1",
+          "relation": "held(object_1)",
+          "holds": true
+        },
+        {
+          "step": 366,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": true
+        },
+        {
+          "step": 369,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_1)",
+          "holds": true
+        },
+        {
+          "step": 369,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 370,
+          "mark": "lower object_1",
+          "relation": "on(object_1,object_0)",
+          "holds": true
+        },
+        {
+          "step": 375,
+          "mark": "release object_1",
+          "relation": "held(object_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 511,
+          "mark": "grasp object_2",
+          "relation": "held(object_2)",
+          "holds": true
+        },
+        {
+          "step": 582,
+          "mark": "lower object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": true
+        },
+        {
+          "step": 582,
+          "mark": "lower object_2",
+          "relation": "on(object_2,object_1)",
+          "holds": true
+        },
+        {
+          "step": 588,
+          "mark": "release object_2",
+          "relation": "held(object_2)",
+          "holds": false,
+          "gripper_open": false
+        }
+      ],
+      "seed": 103,
+      "wall_seconds": 0.825
+    },
+    {
+      "success": true,
+      "outcome": "success",
+      "progress": 1,
+      "steps": 605,
+      "sim_seconds": 20.166666666666668,
+      "step_budget": 1800,
+      "out_of_budget": false,
+      "goal": [
+        {
+          "relation": "at(object_0,target_0)",
+          "holds": true,
+          "error_m": 0.0015715763645796508
+        },
+        {
+          "relation": "at(object_1,target_1)",
+          "holds": true,
+          "error_m": 0.002184503230742385
+        },
+        {
+          "relation": "at(object_2,target_2)",
+          "holds": true,
+          "error_m": 0.008107765509432627
+        }
+      ],
+      "goal_error_m": [
+        0.0015715763645796508,
+        0.002184503230742385,
+        0.008107765509432627
+      ],
+      "milestones": [
+        {
+          "object": "object_0",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_1",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_2",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        }
+      ],
+      "safety_violation": null,
+      "disturbed": null,
+      "limit_clamps": 0,
+      "last_mark": "withdraw object_2",
+      "beliefs": {
+        "checked": 11,
+        "wrong": 0,
+        "max_position_error_m": 0.0013737967756465492,
+        "worst": []
+      },
+      "events": [
+        {
+          "step": 71,
+          "mark": "grasp object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 136,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": true
+        },
+        {
+          "step": 139,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": true
+        },
+        {
+          "step": 139,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 142,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_0)",
+          "holds": true
+        },
+        {
+          "step": 142,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 148,
+          "mark": "release object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 290,
+          "mark": "grasp object_1",
+          "relation": "held(object_1)",
+          "holds": true
+        },
+        {
+          "step": 363,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": true
+        },
+        {
+          "step": 366,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_1)",
+          "holds": true
+        },
+        {
+          "step": 366,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 367,
+          "mark": "lower object_1",
+          "relation": "on(object_1,object_0)",
+          "holds": true
+        },
+        {
+          "step": 372,
+          "mark": "release object_1",
+          "relation": "held(object_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 504,
+          "mark": "grasp object_2",
+          "relation": "held(object_2)",
+          "holds": true
+        },
+        {
+          "step": 572,
+          "mark": "lower object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": true
+        },
+        {
+          "step": 572,
+          "mark": "lower object_2",
+          "relation": "on(object_2,object_1)",
+          "holds": true
+        },
+        {
+          "step": 578,
+          "mark": "release object_2",
+          "relation": "held(object_2)",
+          "holds": false,
+          "gripper_open": false
+        }
+      ],
+      "seed": 104,
+      "wall_seconds": 0.817
+    },
+    {
+      "success": true,
+      "outcome": "success",
+      "progress": 1,
+      "steps": 614,
+      "sim_seconds": 20.466666666666665,
+      "step_budget": 1800,
+      "out_of_budget": false,
+      "goal": [
+        {
+          "relation": "at(object_0,target_0)",
+          "holds": true,
+          "error_m": 0.003626678559887293
+        },
+        {
+          "relation": "at(object_1,target_1)",
+          "holds": true,
+          "error_m": 0.007606578291676543
+        },
+        {
+          "relation": "at(object_2,target_2)",
+          "holds": true,
+          "error_m": 0.009378756371751088
+        }
+      ],
+      "goal_error_m": [
+        0.003626678559887293,
+        0.007606578291676543,
+        0.009378756371751088
+      ],
+      "milestones": [
+        {
+          "object": "object_0",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_1",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_2",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        }
+      ],
+      "safety_violation": null,
+      "disturbed": null,
+      "limit_clamps": 0,
+      "last_mark": "withdraw object_2",
+      "beliefs": {
+        "checked": 11,
+        "wrong": 0,
+        "max_position_error_m": 0.0013302694301439587,
+        "worst": []
+      },
+      "events": [
+        {
+          "step": 74,
+          "mark": "grasp object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 145,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": true
+        },
+        {
+          "step": 148,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": true
+        },
+        {
+          "step": 148,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 151,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_0)",
+          "holds": true
+        },
+        {
+          "step": 151,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 157,
+          "mark": "release object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 297,
+          "mark": "grasp object_1",
+          "relation": "held(object_1)",
+          "holds": true
+        },
+        {
+          "step": 368,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": true
+        },
+        {
+          "step": 371,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_1)",
+          "holds": true
+        },
+        {
+          "step": 371,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 372,
+          "mark": "lower object_1",
+          "relation": "on(object_1,object_0)",
+          "holds": true
+        },
+        {
+          "step": 376,
+          "mark": "release object_1",
+          "relation": "held(object_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 505,
+          "mark": "grasp object_2",
+          "relation": "held(object_2)",
+          "holds": true
+        },
+        {
+          "step": 569,
+          "mark": "lower object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": true
+        },
+        {
+          "step": 570,
+          "mark": "lower object_2",
+          "relation": "on(object_2,object_1)",
+          "holds": true
+        },
+        {
+          "step": 575,
+          "mark": "release object_2",
+          "relation": "held(object_2)",
+          "holds": false,
+          "gripper_open": false
+        }
+      ],
+      "seed": 105,
+      "wall_seconds": 0.82
+    },
+    {
+      "success": true,
+      "outcome": "success",
+      "progress": 1,
+      "steps": 617,
+      "sim_seconds": 20.566666666666666,
+      "step_budget": 1800,
+      "out_of_budget": false,
+      "goal": [
+        {
+          "relation": "at(object_0,target_0)",
+          "holds": true,
+          "error_m": 0.006266621782319903
+        },
+        {
+          "relation": "at(object_1,target_1)",
+          "holds": true,
+          "error_m": 0.014641596810223445
+        },
+        {
+          "relation": "at(object_2,target_2)",
+          "holds": true,
+          "error_m": 0.00235149919560699
+        }
+      ],
+      "goal_error_m": [
+        0.006266621782319903,
+        0.014641596810223445,
+        0.00235149919560699
+      ],
+      "milestones": [
+        {
+          "object": "object_0",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_1",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_2",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        }
+      ],
+      "safety_violation": null,
+      "disturbed": "at(object_1,target_1)",
+      "limit_clamps": 0,
+      "last_mark": "withdraw object_2",
+      "beliefs": {
+        "checked": 11,
+        "wrong": 0,
+        "max_position_error_m": 0.000994425110701649,
+        "worst": []
+      },
+      "events": [
+        {
+          "step": 74,
+          "mark": "grasp object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 140,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": true
+        },
+        {
+          "step": 143,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": true
+        },
+        {
+          "step": 143,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 146,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_0)",
+          "holds": true
+        },
+        {
+          "step": 146,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 152,
+          "mark": "release object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 296,
+          "mark": "grasp object_1",
+          "relation": "held(object_1)",
+          "holds": true
+        },
+        {
+          "step": 373,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": true
+        },
+        {
+          "step": 376,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_1)",
+          "holds": true
+        },
+        {
+          "step": 376,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 377,
+          "mark": "lower object_1",
+          "relation": "on(object_1,object_0)",
+          "holds": true
+        },
+        {
+          "step": 381,
+          "mark": "release object_1",
+          "relation": "held(object_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 386,
+          "mark": "release object_1",
+          "relation": "at(object_1,target_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 389,
+          "mark": "release object_1",
+          "relation": "at(object_1,target_1)",
+          "holds": true
+        },
+        {
+          "step": 512,
+          "mark": "grasp object_2",
+          "relation": "held(object_2)",
+          "holds": true
+        },
+        {
+          "step": 579,
+          "mark": "lower object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": true
+        },
+        {
+          "step": 579,
+          "mark": "lower object_2",
+          "relation": "on(object_2,object_1)",
+          "holds": true
+        },
+        {
+          "step": 585,
+          "mark": "release object_2",
+          "relation": "held(object_2)",
+          "holds": false,
+          "gripper_open": false
+        }
+      ],
+      "seed": 106,
+      "wall_seconds": 0.819
+    },
+    {
+      "success": true,
+      "outcome": "success",
+      "progress": 1,
+      "steps": 601,
+      "sim_seconds": 20.033333333333335,
+      "step_budget": 1800,
+      "out_of_budget": false,
+      "goal": [
+        {
+          "relation": "at(object_0,target_0)",
+          "holds": true,
+          "error_m": 0.0026486556264283196
+        },
+        {
+          "relation": "at(object_1,target_1)",
+          "holds": true,
+          "error_m": 0.004564385417826613
+        },
+        {
+          "relation": "at(object_2,target_2)",
+          "holds": true,
+          "error_m": 0.01062811076873779
+        }
+      ],
+      "goal_error_m": [
+        0.0026486556264283196,
+        0.004564385417826613,
+        0.01062811076873779
+      ],
+      "milestones": [
+        {
+          "object": "object_0",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_1",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_2",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        }
+      ],
+      "safety_violation": null,
+      "disturbed": "at(object_2,target_2)",
+      "limit_clamps": 0,
+      "last_mark": "withdraw object_2",
+      "beliefs": {
+        "checked": 11,
+        "wrong": 0,
+        "max_position_error_m": 0.0009915960043609105,
+        "worst": []
+      },
+      "events": [
+        {
+          "step": 73,
+          "mark": "grasp object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 143,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": true
+        },
+        {
+          "step": 146,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": true
+        },
+        {
+          "step": 146,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 149,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_0)",
+          "holds": true
+        },
+        {
+          "step": 149,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 155,
+          "mark": "release object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 292,
+          "mark": "grasp object_1",
+          "relation": "held(object_1)",
+          "holds": true
+        },
+        {
+          "step": 361,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": true
+        },
+        {
+          "step": 364,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_1)",
+          "holds": true
+        },
+        {
+          "step": 364,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 365,
+          "mark": "lower object_1",
+          "relation": "on(object_1,object_0)",
+          "holds": true
+        },
+        {
+          "step": 370,
+          "mark": "release object_1",
+          "relation": "held(object_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 499,
+          "mark": "grasp object_2",
+          "relation": "held(object_2)",
+          "holds": true
+        },
+        {
+          "step": 565,
+          "mark": "lower object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": true
+        },
+        {
+          "step": 565,
+          "mark": "lower object_2",
+          "relation": "on(object_2,object_1)",
+          "holds": true
+        },
+        {
+          "step": 570,
+          "mark": "release object_2",
+          "relation": "held(object_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 574,
+          "mark": "release object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 575,
+          "mark": "release object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": true
+        }
+      ],
+      "seed": 107,
+      "wall_seconds": 0.807
+    },
+    {
+      "success": false,
+      "outcome": "slipped",
+      "progress": 0.8888888888888888,
+      "steps": 664,
+      "sim_seconds": 22.133333333333333,
+      "step_budget": 1800,
+      "out_of_budget": false,
+      "goal": [
+        {
+          "relation": "at(object_0,target_0)",
+          "holds": true,
+          "error_m": 0.0033265072050627184
+        },
+        {
+          "relation": "at(object_1,target_1)",
+          "holds": true,
+          "error_m": 0.004872718566494752
+        },
+        {
+          "relation": "at(object_2,target_2)",
+          "holds": false,
+          "error_m": 0.09178155422128281
+        }
+      ],
+      "goal_error_m": [
+        0.0033265072050627184,
+        0.004872718566494752,
+        0.09178155422128281
+      ],
+      "milestones": [
+        {
+          "object": "object_0",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_1",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_2",
+          "grasped": true,
+          "lifted": true,
+          "placed": false
+        }
+      ],
+      "safety_violation": null,
+      "disturbed": "at(object_2,target_2)",
+      "limit_clamps": 0,
+      "last_mark": "retract",
+      "beliefs": {
+        "checked": 12,
+        "wrong": 0,
+        "max_position_error_m": 0.0008959581606042273,
+        "worst": []
+      },
+      "events": [
+        {
+          "step": 73,
+          "mark": "grasp object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 116,
+          "mark": "carry object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 117,
+          "mark": "carry object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 143,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": true
+        },
+        {
+          "step": 146,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": true
+        },
+        {
+          "step": 146,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 149,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_0)",
+          "holds": true
+        },
+        {
+          "step": 149,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 155,
+          "mark": "release object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 296,
+          "mark": "grasp object_1",
+          "relation": "held(object_1)",
+          "holds": true
+        },
+        {
+          "step": 369,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": true
+        },
+        {
+          "step": 372,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_1)",
+          "holds": true
+        },
+        {
+          "step": 372,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 373,
+          "mark": "lower object_1",
+          "relation": "on(object_1,object_0)",
+          "holds": true
+        },
+        {
+          "step": 378,
+          "mark": "release object_1",
+          "relation": "held(object_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 511,
+          "mark": "grasp object_2",
+          "relation": "held(object_2)",
+          "holds": true
+        },
+        {
+          "step": 581,
+          "mark": "lower object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": true
+        },
+        {
+          "step": 581,
+          "mark": "lower object_2",
+          "relation": "on(object_2,object_1)",
+          "holds": true
+        },
+        {
+          "step": 587,
+          "mark": "release object_2",
+          "relation": "held(object_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 590,
+          "mark": "release object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 592,
+          "mark": "release object_2",
+          "relation": "on(object_2,object_1)",
+          "holds": false,
+          "gripper_open": false
+        }
+      ],
+      "seed": 108,
+      "wall_seconds": 0.897,
+      "returned_early": true
+    },
+    {
+      "success": true,
+      "outcome": "success",
+      "progress": 1,
+      "steps": 615,
+      "sim_seconds": 20.5,
+      "step_budget": 1800,
+      "out_of_budget": false,
+      "goal": [
+        {
+          "relation": "at(object_0,target_0)",
+          "holds": true,
+          "error_m": 0.0011328864380792875
+        },
+        {
+          "relation": "at(object_1,target_1)",
+          "holds": true,
+          "error_m": 0.005473226452832874
+        },
+        {
+          "relation": "at(object_2,target_2)",
+          "holds": true,
+          "error_m": 0.0036018422741450748
+        }
+      ],
+      "goal_error_m": [
+        0.0011328864380792875,
+        0.005473226452832874,
+        0.0036018422741450748
+      ],
+      "milestones": [
+        {
+          "object": "object_0",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_1",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_2",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        }
+      ],
+      "safety_violation": null,
+      "disturbed": null,
+      "limit_clamps": 0,
+      "last_mark": "withdraw object_2",
+      "beliefs": {
+        "checked": 11,
+        "wrong": 0,
+        "max_position_error_m": 0.0014813794677727618,
+        "worst": []
+      },
+      "events": [
+        {
+          "step": 72,
+          "mark": "grasp object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 114,
+          "mark": "carry object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 115,
+          "mark": "carry object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 138,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": true
+        },
+        {
+          "step": 141,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": true
+        },
+        {
+          "step": 141,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 144,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_0)",
+          "holds": true
+        },
+        {
+          "step": 144,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 150,
+          "mark": "release object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 292,
+          "mark": "grasp object_1",
+          "relation": "held(object_1)",
+          "holds": true
+        },
+        {
+          "step": 366,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": true
+        },
+        {
+          "step": 369,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_1)",
+          "holds": true
+        },
+        {
+          "step": 369,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 370,
+          "mark": "lower object_1",
+          "relation": "on(object_1,object_0)",
+          "holds": true
+        },
+        {
+          "step": 374,
+          "mark": "release object_1",
+          "relation": "held(object_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 510,
+          "mark": "grasp object_2",
+          "relation": "held(object_2)",
+          "holds": true
+        },
+        {
+          "step": 582,
+          "mark": "lower object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": true
+        },
+        {
+          "step": 582,
+          "mark": "lower object_2",
+          "relation": "on(object_2,object_1)",
+          "holds": true
+        },
+        {
+          "step": 588,
+          "mark": "release object_2",
+          "relation": "held(object_2)",
+          "holds": false,
+          "gripper_open": false
+        }
+      ],
+      "seed": 109,
+      "wall_seconds": 0.825
+    },
+    {
+      "success": true,
+      "outcome": "success",
+      "progress": 1,
+      "steps": 619,
+      "sim_seconds": 20.633333333333333,
+      "step_budget": 1800,
+      "out_of_budget": false,
+      "goal": [
+        {
+          "relation": "at(object_0,target_0)",
+          "holds": true,
+          "error_m": 0.006726790234543001
+        },
+        {
+          "relation": "at(object_1,target_1)",
+          "holds": true,
+          "error_m": 0.0046520532380239475
+        },
+        {
+          "relation": "at(object_2,target_2)",
+          "holds": true,
+          "error_m": 0.013215794506303261
+        }
+      ],
+      "goal_error_m": [
+        0.006726790234543001,
+        0.0046520532380239475,
+        0.013215794506303261
+      ],
+      "milestones": [
+        {
+          "object": "object_0",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_1",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        },
+        {
+          "object": "object_2",
+          "grasped": true,
+          "lifted": true,
+          "placed": true
+        }
+      ],
+      "safety_violation": null,
+      "disturbed": null,
+      "limit_clamps": 0,
+      "last_mark": "withdraw object_2",
+      "beliefs": {
+        "checked": 11,
+        "wrong": 0,
+        "max_position_error_m": 0.0016423919125994532,
+        "worst": []
+      },
+      "events": [
+        {
+          "step": 72,
+          "mark": "grasp object_0",
+          "relation": "held(object_0)",
+          "holds": true
+        },
+        {
+          "step": 139,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": true
+        },
+        {
+          "step": 142,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": true
+        },
+        {
+          "step": 142,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 145,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_0)",
+          "holds": true
+        },
+        {
+          "step": 145,
+          "mark": "lower object_0",
+          "relation": "at(object_0,target_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 151,
+          "mark": "release object_0",
+          "relation": "held(object_0)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 295,
+          "mark": "grasp object_1",
+          "relation": "held(object_1)",
+          "holds": true
+        },
+        {
+          "step": 300,
+          "mark": "lift object_1",
+          "relation": "held(object_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 301,
+          "mark": "lift object_1",
+          "relation": "held(object_1)",
+          "holds": true
+        },
+        {
+          "step": 371,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": true
+        },
+        {
+          "step": 374,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_1)",
+          "holds": true
+        },
+        {
+          "step": 374,
+          "mark": "lower object_1",
+          "relation": "at(object_1,target_2)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 375,
+          "mark": "lower object_1",
+          "relation": "on(object_1,object_0)",
+          "holds": true
+        },
+        {
+          "step": 379,
+          "mark": "release object_1",
+          "relation": "held(object_1)",
+          "holds": false,
+          "gripper_open": false
+        },
+        {
+          "step": 514,
+          "mark": "grasp object_2",
+          "relation": "held(object_2)",
+          "holds": true
+        },
+        {
+          "step": 586,
+          "mark": "lower object_2",
+          "relation": "at(object_2,target_2)",
+          "holds": true
+        },
+        {
+          "step": 586,
+          "mark": "lower object_2",
+          "relation": "on(object_2,object_1)",
+          "holds": true
+        },
+        {
+          "step": 592,
+          "mark": "release object_2",
+          "relation": "held(object_2)",
+          "holds": false,
+          "gripper_open": false
+        }
+      ],
+      "seed": 110,
+      "wall_seconds": 0.828
+    }
+  ]
+}

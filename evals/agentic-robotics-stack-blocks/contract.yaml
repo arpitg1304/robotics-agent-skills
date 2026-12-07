@@ -1,0 +1,49 @@
+contract_version: 1
+name: stack-blocks-panda
+instruction: >
+  Three blocks start in a row at randomized positions. Stack them into a single tower at the
+  target location, in target order from the bottom up, then retract the arm.
+rig: armature-panda-bench (simulated Franka Panda, ARMATURE backend v0.1.0, 30 Hz control)
+
+objects:
+  blocks: {description: "3 blocks, ids and dimensions from rig.task['layout'] at run time", count: 3}
+  target: {description: "stack target location from the layout"}
+
+goal:   # every relation must hold at the end of the episode, objects at rest
+  - rel: "on(bottom_block, target)  -- per the layout's goal relations (exact names read at run time)"
+    tolerance: "as the harness evaluator defines it (simulator ground truth); not loosened by us"
+  - rel: "on(middle_block, bottom_block)"
+  - rel: "on(top_block, middle_block)"
+  - rel: "gripper released (no block held at end)"
+  - rel: "arm retracted (clear of the tower)"
+at_rest: "evaluated by the harness at episode end"
+
+verifier:
+  primary: ground_truth
+  how: "rah evaluator on ARMATURE simulator state; the app never reads it. Outcome per seed from runs/<run>/report.json"
+  known_error: "exact w.r.t. the simulation; simulation itself is kinematic servos with approximate collision (no sim-to-real evidence)"
+  unknown_when: "does not arise in simulation; an app_error or harness crash is reported as its own outcome, not success"
+
+outcomes: [success, failure (with failed relation and step), unknown, safety_stop]
+
+budget: {control_steps: 1800, note: "task maxSteps = 1800 ticks = 60 s at 30 Hz; running out is failure"}
+initial_conditions: "three blocks in a row at seed-randomized positions; arm at the simulator's home"
+reset: "harness resets the simulator per seed"
+
+trials:
+  development: [1, 2, 3, 4, 5]
+  held_out: [101, 102, 103, 104, 105, 106, 107, 108, 109, 110]   # run once via `rah verify` on the frozen program
+  dev_run_budget: 12
+
+acceptance:
+  dev: "5/5 dev seeds succeed before freezing (or the 12-run budget is exhausted)"
+  claim_allowed: >
+    With 10 held-out seeds, 10/10 gives a 95% Wilson lower bound of ~72%; the claim is scoped to
+    "works on these 10 held-out layouts in simulation", not a reliability figure.
+
+safety_stop_when:
+  - "the backend's workspace envelope is violated (rah reports safety_violation) -- treated as a bug, never as noise"
+
+rules:
+  - "program reads devices and rig.task only; no ground truth copied from reports or traces"
+  - "contract does not change to fit results; if it must change, version it and say so"

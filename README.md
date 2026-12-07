@@ -136,6 +136,27 @@ without fooling itself.
 | [failure-repair](skills/failure-repair/SKILL.md) | Earliest failing step, object-frame geometry, perception vs motion, one change at a time |
 | [trial-evaluation](skills/trial-evaluation/SKILL.md) | Trial budgets, Wilson intervals, paired comparisons, honest result reports (with a stats script) |
 
+**Seen working.** A fresh agent (Claude Opus 5.5) with only these skills and the `rah` harness
+had a simulated Franka Panda stack three blocks in ARMATURE. It wrote a contract, confirmed
+its sensor integration with belief claims before writing task code, and passed the dev seeds on
+its second run. Then it scored **9/10 on held-out seeds** (95% interval 60% to 98%).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/agentic-robotics/stack-blocks-seed109-success.gif" width="100%" alt="Held-out seed 109: the Panda picks three blocks and stacks them on the target in order; the report shows success."></td>
+<td width="50%"><img src="docs/assets/agentic-robotics/stack-blocks-seed108-slipped.gif" width="100%" alt="Held-out seed 108: the third block lands on the stack, then slides off when the gripper opens; the report shows slipped."></td>
+</tr>
+<tr>
+<td>Held-out seed 109: success.</td>
+<td>Held-out seed 108: the one failure, which the agent had already diagnosed from its own step records before running the held-out seeds.</td>
+</tr>
+</table>
+
+One run of one agent on one task, in simulation, with no comparison against an agent without the
+skills. The contract, notes, program and reports are in
+[evals/agentic-robotics-stack-blocks](evals/agentic-robotics-stack-blocks/), with a command
+to reproduce the result.
+
 ### Recommended bundles
 
 Skills that work well together for common projects. Pass them to `install.sh --skills` or

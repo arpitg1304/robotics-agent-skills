@@ -81,7 +81,21 @@ jobs:
         run: |
           python3 bin/rah doctor
           python3 -m unittest discover -s tests -v
-          node --check backends/armature/bridge.mjs
+          node --check rah/backends/armature/bridge.mjs
+      # Install the wheel into a clean venv and run it from outside the checkout, so a data
+      # file missing from the package (bridge, viewer, rigs, tasks) fails here, not for users.
+      - name: Installed package
+        env:
+          ARMATURE_HOME: ${{ runner.temp }}/armature
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/venv"
+          "${RUNNER_TEMP}/venv/bin/pip" install --quiet ./harness
+          cd "${RUNNER_TEMP}"
+          venv/bin/rah --version
+          venv/bin/rah list
+          venv/bin/rah show task stack-blocks > /dev/null
+          venv/bin/rah doctor
+          venv/bin/rah probe --rig armature-panda-bench > /dev/null
 
   evals:
     name: Eval packages

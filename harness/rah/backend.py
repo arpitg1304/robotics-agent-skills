@@ -19,6 +19,19 @@ class BackendError(RuntimeError):
     """The backend rejected a request or is not usable."""
 
 
+def _checkout_siblings(package_dir: Path = PACKAGE_DIR) -> list[Path]:
+    """ARMATURE cloned next to this repository, when rah runs from a source checkout.
+
+    An installed package has no pyproject.toml beside it, and its parents are site-packages,
+    so there is nothing meaningful to look next to. Both spellings are tried because Linux
+    file systems are case-sensitive and the README clones it as `armature`.
+    """
+    if not (package_dir.parent / "pyproject.toml").is_file():
+        return []
+    repo_parent = package_dir.parent.parent.parent
+    return [repo_parent / "armature", repo_parent / "ARMATURE"]
+
+
 def resolve_armature_home(configured: str | None = None) -> Path:
     """Find the ARMATURE checkout: explicit setting, $ARMATURE_HOME, the `rah setup` location,
     then a checkout next to this repository."""
@@ -26,7 +39,7 @@ def resolve_armature_home(configured: str | None = None) -> Path:
         configured,
         os.environ.get("ARMATURE_HOME"),
         DEFAULT_ARMATURE_HOME,
-        PACKAGE_DIR.parent.parent.parent / "ARMATURE",
+        *_checkout_siblings(),
     ]
     for candidate in candidates:
         if not candidate:

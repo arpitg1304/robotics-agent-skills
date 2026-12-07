@@ -53,6 +53,13 @@ def cmd_list(args) -> int:
     return 0
 
 
+def cmd_show(args) -> int:
+    """Print a rig or task manifest, so built-in ones can be read without finding the package."""
+    manifest = load_rig(args.ref) if args.kind == "rig" else load_task(args.ref)
+    print(json.dumps(manifest, indent=2))
+    return 0
+
+
 def cmd_setup(args) -> int:
     """Install the ARMATURE simulator: clone it and install its JavaScript dependencies."""
     target = Path(args.dir).expanduser().resolve() if args.dir else DEFAULT_ARMATURE_HOME
@@ -161,6 +168,11 @@ def main(argv: list[str] | None = None) -> int:
 
     lister = commands.add_parser("list", help="List the built-in rigs and tasks.")
     lister.set_defaults(handler=cmd_list)
+
+    show = commands.add_parser("show", help="Print a rig or task manifest as JSON.")
+    show.add_argument("kind", choices=["rig", "task"])
+    show.add_argument("ref", help="Manifest file, or a built-in name (see `rah list`).")
+    show.set_defaults(handler=cmd_show)
 
     doctor = commands.add_parser("doctor", help="Check that the simulator backend is usable.")
     doctor.add_argument("--armature", help="Path to an ARMATURE checkout (default: $ARMATURE_HOME).")

@@ -3,18 +3,22 @@
 Run from the harness directory: python3 -m unittest discover -s tests
 """
 
+import contextlib
+import io
 import json
 import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 HARNESS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HARNESS))
 
-from rah.backend import Backend, BackendError, resolve_armature_home  # noqa: E402
+from rah.backend import Backend, BackendError, _checkout_siblings, resolve_armature_home  # noqa: E402
+from rah.cli import main as rah_main  # noqa: E402
 from rah.rig import EpisodeOver, Rig, load_rig, load_task  # noqa: E402
 from rah.replay import find_studio, make_server, pick_episode  # noqa: E402
 from rah.runner import app_digest, run  # noqa: E402
@@ -61,6 +65,47 @@ class ManifestTests(unittest.TestCase):
             before = app_digest(app)
             (Path(tmp) / "drivers.py").write_text("X = 1\n")
             self.assertNotEqual(before, app_digest(app))
+
+
+class CliTests(unittest.TestCase):
+    def rah(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = rah_main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_show_prints_builtin_manifests(self):
+        code, out, _ = self.rah("show", "task", "stack-blocks")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out), load_task("stack-blocks"))
+        code, out, _ = self.rah("show", "rig", str(PANDA))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["robot"], "panda")
+
+    def test_show_unknown_name_lists_builtins(self):
+        code, _, err = self.rah("show", "task", "no-such-task")
+        self.assertEqual(code, 2)
+        self.assertIn("stack-blocks", err)
+
+
+class ArmatureLookupTests(unittest.TestCase):
+    def test_siblings_only_from_a_source_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path(tmp) / "repo" / "harness" / "rah"
+            package.mkdir(parents=True)
+            # Installed layout: no pyproject.toml beside the package, so nothing to look next to.
+            self.assertEqual(_checkout_siblings(package), [])
+            (package.parent / "pyproject.toml").write_text("")
+            names = [p.name for p in _checkout_siblings(package)]
+            self.assertEqual(names, ["armature", "ARMATURE"])
+            self.assertTrue(all(p.parent == Path(tmp) for p in _checkout_siblings(package)))
+
+    def test_configured_home_wins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "sim"
+            (home / "src" / "simulation").mkdir(parents=True)
+            (home / "src" / "simulation" / "environment.js").write_text("")
+            self.assertEqual(resolve_armature_home(str(home)), home.resolve())
 
 
 @unittest.skipUnless(ARMATURE, "ARMATURE checkout not found (set ARMATURE_HOME)")
@@ -181,8 +226,9 @@ class EndToEndTests(unittest.TestCase):
                 self.assertIn(b"rah replay", response.read())
             with urllib.request.urlopen(base + "/replay.json") as response:
                 self.assertEqual(json.loads(response.read())["seed"], 2)
-            with self.assertRaises(urllib.error.HTTPError):
+            with self.assertRaises(urllib.error.HTTPError) as refused:
                 urllib.request.urlopen(base + "/../rah/cli.py")
+            refused.exception.close()
 
     def test_app_crash_is_an_outcome_not_a_harness_failure(self):
         with tempfile.TemporaryDirectory() as tmp:

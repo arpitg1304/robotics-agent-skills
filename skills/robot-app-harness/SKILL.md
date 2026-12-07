@@ -35,33 +35,40 @@ demonstrations, and `mujoco` or `isaac-sim` for other simulators.
 
 ## Setup
 
-The harness lives in `harness/` of the robotics-agent-skills repository. `rah` below means
-`harness/bin/rah` (Python 3.10+, no packages to install).
+`rah` is the `robot-harness` Python package (Python 3.10+, Node.js 22+ for the simulator).
+If `rah` is not on PATH, install it from the robotics-agent-skills repository with
+`pip install ./harness`, or run `harness/bin/rah` from a checkout without installing.
 
 ```bash
-export ARMATURE_HOME=/path/to/armature   # checkout with `npm ci` already run, Node.js 22+
-rah doctor                               # confirms the simulator backend loads
+rah doctor               # confirms the simulator backend loads
+rah setup armature       # only if doctor cannot find ARMATURE
+rah list                 # built-in rigs and tasks
 ```
+
+Rigs and tasks are given by built-in name (`armature-panda-bench`, `stack-blocks`) or by a
+path to a JSON file.
 
 ## The Loop
 
 ### 1. Probe before writing anything
 
 ```bash
-rah probe --rig harness/rigs/armature-panda-bench.json
+rah probe --rig armature-panda-bench
+rah show task stack-blocks
 ```
 
-The output is the ground truth about the machine: each device's kind, units, limits, rate,
-frame and mounting transform, and the services it offers. Read all of it. Do not assume a
-sensor reports in the world frame, at the control rate, or without noise; the descriptor says.
+The probe output is the ground truth about the machine: each device's kind, units, limits,
+rate, frame and mounting transform, and the services it offers. Read all of it. Do not assume
+a sensor reports in the world frame, at the control rate, or without noise; the descriptor says.
 
-Read the task file too: `instruction` is the request, and at run time `rig.task["layout"]`
-gives the goal relations, target positions and part dimensions.
+Read the task too: `instruction` is the request, and at run time `rig.task["layout"]` gives
+the goal relations, target positions and part dimensions. The task also lists its seeds;
+iterate only on `dev`.
 
 ### 2. Write the application
 
 ```bash
-rah init my_app --rig <rig.json> --task <task.json>   # creates my_app/app.py and LESSONS.md
+rah init my_app --rig <rig> --task <task>   # creates my_app/app.py and LESSONS.md
 ```
 
 An app is a Python file defining `run(rig)`. Sibling modules are importable. The whole API:
@@ -94,7 +101,7 @@ Two calls cost nothing and make every later failure cheaper to diagnose:
 ### 3. Run on dev seeds and read the report
 
 ```bash
-rah run --rig <rig.json> --task <task.json> --app my_app/app.py --note "what this attempt changes"
+rah run --rig <rig> --task <task> --app my_app/app.py --note "what this attempt changes"
 ```
 
 Read the per-episode lines top to bottom:
@@ -129,7 +136,7 @@ so a different result means the code changed it.
 ### 5. Verify on held-out seeds
 
 ```bash
-rah verify --rig <rig.json> --task <task.json> --app my_app/app.py
+rah verify --rig <rig> --task <task> --app my_app/app.py
 ```
 
 This is the acceptance gate. Do not tune against it: if it fails, form a hypothesis, test it

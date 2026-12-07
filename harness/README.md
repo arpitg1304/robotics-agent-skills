@@ -11,35 +11,69 @@ tuned against.
 
 The first backend is [ARMATURE](https://github.com/arpitg1304/armature), run headlessly.
 
-## Quick start
+<p align="center">
+  <img src="../docs/assets/harness-loop.svg" alt="The harness loop: probe, write, run on dev seeds, read the report, fix one thing, then verify on held-out seeds. The app sees only the device bus; the evaluator works on simulator ground truth." width="900">
+</p>
 
-Requires Python 3.10+ and Node.js 22+. Nothing to install on the Python side.
+## Install
+
+Requires Python 3.10+, git and Node.js 22+. The package itself has no Python dependencies.
 
 ```bash
-git clone https://github.com/arpitg1304/armature.git && (cd armature && npm ci)
-export ARMATURE_HOME=$PWD/armature
+pip install ./harness            # from a clone of this repository, or:
+pip install "git+https://github.com/arpitg1304/robotics-agent-skills#subdirectory=harness"
 
-cd robotics-agent-skills/harness
-bin/rah doctor
-bin/rah probe  --rig rigs/armature-panda-bench.json
-bin/rah run    --rig rigs/armature-panda-bench.json --task tasks/transfer-blocks.json --app examples/pick_place/app.py
-bin/rah verify --rig rigs/armature-panda-bench.json --task tasks/transfer-blocks.json --app examples/pick_place/app.py
+rah setup armature               # clones ARMATURE into ~/.cache/robot-harness/armature,
+                                 # runs npm ci, and builds the studio page used by replay
+rah doctor                       # confirms the backend loads
 ```
 
-Watch any episode from a run in the ARMATURE studio (needs `npm run build` in the ARMATURE
-checkout):
+`rah setup armature --dir <path>` installs somewhere else (then set `ARMATURE_HOME`), and
+`--no-build` skips the studio build if you do not need replay. An existing checkout works
+too: point `ARMATURE_HOME` at it after running `npm ci` there.
+
+Without installing, `harness/bin/rah` runs the same CLI straight from a checkout.
+
+## Quick start
+
+Rigs and tasks that ship with the package are referred to by name; `rah list` shows them and
+`rah show rig|task <name>` prints one. A path to your own JSON file works anywhere a name does.
+From the `harness/` directory of a clone, with the reference app:
 
 ```bash
-bin/rah replay runs/<run-directory>            # first failed episode, or --seed N
+rah list
+rah probe  --rig armature-panda-bench
+rah run    --rig armature-panda-bench --task transfer-blocks --app examples/pick_place/app.py
+rah verify --rig armature-panda-bench --task transfer-blocks --app examples/pick_place/app.py
+```
+
+Watch any episode from a run in the ARMATURE studio:
+
+```bash
+rah replay runs/<run-directory>            # first failed episode, or --seed N
 ```
 
 To have an agent write the app instead, install the
 [`robot-app-harness`](../skills/robot-app-harness/SKILL.md) skill and ask for the task:
 
 ```bash
-bin/rah init my_app --rig rigs/armature-panda-bench.json --task tasks/stack-blocks.json
+rah init my_app --rig armature-panda-bench --task stack-blocks
 # then, in your agent: "Make my_app/app.py solve the task. Use the robot-app-harness skill."
 ```
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `rah setup armature` | Install the simulator backend |
+| `rah doctor` | Check that the backend is usable |
+| `rah list` | Built-in rigs and tasks |
+| `rah show rig\|task <ref>` | Print a manifest as JSON |
+| `rah probe --rig <ref>` | Device descriptors for a rig |
+| `rah init <dir> --rig <ref> --task <ref>` | Create `app.py` and `LESSONS.md` in a workspace |
+| `rah run ...` | Run an app on the task's dev seeds (or `--seeds`) |
+| `rah verify ...` | Acceptance run on the held-out seeds |
+| `rah replay <run-dir>` | Re-simulate an episode in the ARMATURE studio |
 
 ## How it fits together
 
@@ -57,8 +91,8 @@ bin/rah init my_app --rig rigs/armature-panda-bench.json --task tasks/stack-bloc
 
 | Piece | What it is |
 | --- | --- |
-| Rig manifest (`rigs/*.json`) | Robot, peripherals with mounting, rate and noise, and a safety envelope |
-| Task (`tasks/*.json`) | Instruction, scene, optional goal relations, dev and held-out seeds |
+| Rig manifest (built-ins in `rah/rigs/`) | Robot, peripherals with mounting, rate and noise, and a safety envelope |
+| Task (built-ins in `rah/tasks/`) | Instruction, scene, optional goal relations, dev and held-out seeds |
 | App | Python file defining `run(rig)`; all it can touch is the device bus |
 | Backend | A process that owns the world, the devices and the evaluator |
 | Report | Per-episode outcome, stage progress, goal relations, relation timeline, belief checks |
@@ -157,7 +191,7 @@ That is the route to other simulators, a ROS 2 graph, or hardware.
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests     # backend tests skip if ARMATURE is not found
+cd harness && python3 -m unittest discover -s tests     # backend tests skip if ARMATURE is not found
 ```
 
 ## Licensing

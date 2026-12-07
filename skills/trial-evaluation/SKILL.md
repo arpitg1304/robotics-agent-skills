@@ -33,6 +33,14 @@ Split trials before the first run (`task-contracts` records the split):
 On hardware, held-out trials are recorded starting layouts (photographed, or placed from a
 generated list), chosen to cover the variation the task allows, and not shown to the program.
 
+**Check that development exercised the whole program.** A small set of development trials can
+pass while a branch of the program never runs: a fallback when a target is occupied, a detour,
+a retry, a recovery. Held-out trials then meet that branch for the first time. Before freezing,
+list the program's branches and, from the step records, which development trials took each
+one. A branch no development trial took is untested; say so, and if the task allows that case,
+either construct a development trial that reaches it or report it as a known risk with the
+result.
+
 ## Choose the budget first
 
 Decide how many trials before running, and what result would count as success, so the stopping

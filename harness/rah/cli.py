@@ -30,6 +30,11 @@ def run(rig):
     # rig.task     - instruction and public cell layout for this episode
     # rig.read(device) / rig.write(device, **command) / rig.call(device, method, **params)
     # rig.step(n)  - advance n control ticks;  rig.mark(label) - name the current phase
+    # rig.task["layout"] - goal relations, targets, parts, clearance_height_m, home_tcp
+    #
+    # Success is judged with every goal relation holding, the gripper open and the parts at
+    # rest, and the episode ends the moment that is true. After the last action, keep calling
+    # rig.step() until rig.done (or EpisodeOver is raised); returning early is a failure.
     raise NotImplementedError("Write the application.")
 '''
 

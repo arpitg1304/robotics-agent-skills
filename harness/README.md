@@ -123,6 +123,10 @@ The evaluator runs in the backend on simulator ground truth and reports to the d
 - **Belief checks.** The app states what it believes from its sensors (`rig.claim`); the
   report scores that against ground truth, which separates perception bugs from motion bugs.
 - **Safety.** The tool leaving the rig's workspace ends the episode.
+- **Ending.** The episode ends the moment the goal holds with the gripper open and the parts at
+  rest, or on the step budget. An app must keep stepping until then; one that returns first
+  has not succeeded, and if every goal relation already held, the report says
+  `returned_early` (with the evaluator's own label kept as `evaluator_outcome`).
 
 The app and the evaluator share a process boundary but not a sandbox: the separation is
 enforced by the API, and by the agent's instructions, not by isolation.

@@ -21,7 +21,7 @@ from rah.backend import Backend, BackendError, _checkout_siblings, resolve_armat
 from rah.cli import main as rah_main  # noqa: E402
 from rah.rig import EpisodeOver, Rig, load_rig, load_task  # noqa: E402
 from rah.replay import find_studio, make_server, pick_episode  # noqa: E402
-from rah.runner import app_digest, run  # noqa: E402
+from rah.runner import app_digest, format_summary, mark_early_return, run  # noqa: E402
 
 try:
     resolve_armature_home()
@@ -65,6 +65,44 @@ class ManifestTests(unittest.TestCase):
             before = app_digest(app)
             (Path(tmp) / "drivers.py").write_text("X = 1\n")
             self.assertNotEqual(before, app_digest(app))
+
+
+class EarlyReturnTests(unittest.TestCase):
+    def report(self, outcome="slipped", success=False, out_of_budget=False, holds=(True, True)):
+        return {"outcome": outcome, "success": success, "out_of_budget": out_of_budget,
+                "goal": [{"relation": f"at(object_{i},target_{i})", "holds": h} for i, h in enumerate(holds)]}
+
+    def test_all_goals_holding_is_labelled_returned_early(self):
+        report = self.report()
+        mark_early_return(report)
+        self.assertEqual(report["outcome"], "returned_early")
+        self.assertEqual(report["evaluator_outcome"], "slipped")
+        self.assertTrue(report["returned_early"])
+
+    def test_unmet_goal_keeps_the_evaluator_outcome(self):
+        report = self.report(holds=(True, False))
+        mark_early_return(report)
+        self.assertEqual(report["outcome"], "slipped")
+        self.assertTrue(report["returned_early"])
+        self.assertNotIn("evaluator_outcome", report)
+
+    def test_finished_episodes_are_not_flagged(self):
+        for report in (self.report(outcome="success", success=True), self.report(out_of_budget=True),
+                       self.report(outcome="safety_violation"), self.report(outcome="fell")):
+            outcome = report["outcome"]
+            mark_early_return(report)
+            self.assertEqual(report["outcome"], outcome)
+            self.assertNotIn("returned_early", report)
+
+    def test_summary_explains_the_success_rule(self):
+        report = self.report()
+        mark_early_return(report)
+        report.update(seed=1, progress=1.0, steps=600, goal_error_m=[0.004, 0.003], last_mark="home",
+                      beliefs={"wrong": 0, "max_position_error_m": 0.001}, events=[])
+        text = format_summary({"episodes": [report], "succeeded": 0, "split": "dev", "mean_progress": 1.0,
+                               "rig": "r", "task": "t", "app_digest": "x"})
+        self.assertIn("every goal relation holding", text)
+        self.assertIn("rig.done", text)
 
 
 class CliTests(unittest.TestCase):

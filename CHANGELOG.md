@@ -16,6 +16,18 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
 
 ## [Unreleased]
 
+### Changed
+
+- `rah`: an app that returns before its episode ends with every goal relation holding is now
+  reported as `returned_early` instead of the evaluator's label (often `slipped` or
+  `off_target`), which pointed at the wrong problem; the summary states the success rule. The
+  `rah init` template and the `robot-app-harness` skill now explain how an episode ends and list
+  the run-time layout keys.
+- `failure-repair`, `task-contracts`, `step-structured-programs`, `trial-evaluation`: grip
+  force as a measured setting, drift measured per unit that matters, a one-change run note,
+  goal relations read from the run rather than guessed, and a check that development trials
+  exercised every branch of the program. `agentic-robotics` loads skills by phase.
+
 ### Added
 
 - `agentic-robotics` plugin: seven skills for a coding agent doing physical trial-and-error on

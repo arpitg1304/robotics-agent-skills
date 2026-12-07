@@ -47,7 +47,9 @@ examples: `references/contract-template.md`.
    trial; note it and redo it.
 7. **Trials:** which initial conditions are for development and which are held out for
    evaluation, decided now. In simulation these are seeds; on hardware they are recorded
-   starting layouts (photograph them). See `trial-evaluation` for how many.
+   starting layouts (photograph them). See `trial-evaluation` for how many. Note which
+   situations the task allows (an occupied target, parts touching, a far start) and whether the
+   development trials include each; held-out trials will.
 8. **Safety conditions:** what ends a trial immediately (leaving a workspace, a force limit, a
    collision, the operator's stop). A safety stop is recorded as its own outcome.
 

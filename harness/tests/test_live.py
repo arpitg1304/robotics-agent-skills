@@ -301,6 +301,32 @@ class BatchPolicyTests(unittest.TestCase):
         self.assertEqual(report["mode"], "batch")
         self.assertEqual(report["episodes"][0]["first_failed_step"], None)
 
+    def test_coarse_closing_still_reports_the_contact(self):
+        """The default increment outruns the jaw; the primitive must wait for it before saying "nothing"."""
+        self.policy.write_text(
+            "from rah import policy as p\n"
+            "def main(ctx):\n"
+            "    part, tracker = ctx.part('object_0'), ctx.devices['tracker']\n"
+            "    with p.step('grasp') as s:\n"
+            "        seen = next(o for o in p.read('tracker')['objects'] if o['id'] == part['tracker_id'])\n"
+            "        x, y, z = p.mount_to_world(tracker['mount'], seen['position'])\n"
+            "        p.gripper(ctx.devices['gripper']['open'])\n"
+            "        p.move_to([x, ctx.layout['clearance_height_m'], z], speed=0.25)\n"
+            "        p.move_to([x, y, z], speed=0.15)\n"
+            "        r = p.close_until_contact()\n"
+            "        s.result['contact_at'] = r['contact_at']\n"
+            "        s.result['holding'] = r['state']['holding']\n"
+            "p.run(main)\n")
+        summary = run_policy(self.rig, self.task, str(self.policy), [1], self.tmp / "runs" / "grip", headless=True,
+                             speed=0, step_mode=False, timeout_s=60, split="dev", note="t", keep_open=False)
+        self.assertEqual(summary["episodes"][0]["policy_steps"][0]["status"], "ok")
+        records = [json.loads(line) for line in
+                   (self.tmp / "runs" / "grip" / "episode-1" / "steps.jsonl").read_text().splitlines()]
+        result = next(r for r in records if r.get("name") == "grasp" and "result" in r)["result"]
+        self.assertTrue(result["holding"])
+        self.assertIsNotNone(result["contact_at"])
+        self.assertLess(result["contact_at"], 0.045)   # the 40 mm block, not the open jaw
+
     def test_camera_look_is_refused_on_a_rig_without_cameras(self):
         self.policy.write_text("from rah import policy as p\n"
                                "def main(ctx):\n"

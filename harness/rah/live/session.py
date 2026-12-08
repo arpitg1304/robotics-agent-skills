@@ -444,6 +444,22 @@ class LiveSession:
             if self.rig.read("gripper")["object_detected"]:
                 contact = self.rig.read("gripper")["position"]
                 break
+        if contact is None and not self.rig.done:
+            # A large increment outruns the velocity-limited jaw: the command is at the limit
+            # while the jaw is still closing. Wait until it touches something or stops, so
+            # "nothing caught" is only reported once the jaw has finished moving.
+            last, still = None, 0
+            for _ in range(round(2.0 * self.rig.task["control_hz"])):
+                self._advance()
+                sample = self.rig.read("gripper")
+                if sample["object_detected"]:
+                    contact = sample["position"]
+                    self.rig.write("gripper", position=contact)  # hold at contact, not at the limit
+                    break
+                still = still + 1 if last is not None and abs(sample["position"] - last) < 1e-5 else 0
+                last = sample["position"]
+                if still >= 3 or self.rig.done:
+                    break
         if contact is not None and extra:
             self.rig.write("gripper", position=contact + direction * abs(extra))
             self._advance(4)

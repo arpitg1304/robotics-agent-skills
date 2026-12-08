@@ -55,6 +55,24 @@ What makes this safe:
 Every recovery costs time. Give the task a step or time budget, check what is left before
 starting a retry, and prefer finishing the remaining objects over a third attempt at one.
 
+Take the cost of an attempt from the run, not from a guess: record the steps the first
+transfer used and compare what is left with that. A guard written as a fixed number refuses
+retries that would have fit (a 450-step guess against a measured 330 has thrown away a
+recoverable trial), or allows one that cannot finish.
+
+```python
+started = p.state()["step"]
+error = transfer(ctx, name, target, attempt=1)
+cost = p.state()["step"] - started                       # what one attempt costs here
+remaining = ctx.task["step_budget"] - p.state()["step"]
+if error >= PLACED_TOLERANCE_M and remaining > cost * 1.1:
+    transfer(ctx, name, target, attempt=2)
+```
+
+A verify step with no recovery behind it only records the failure. If the policy checks a
+placement, decide what it does when the check fails, and make sure a development trial reaches
+that branch.
+
 ## Reporting
 
 Count, per trial, how many steps were retries. In the result report, give "passed cleanly" and

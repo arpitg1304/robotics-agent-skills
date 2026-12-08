@@ -45,9 +45,28 @@ past the part: too much squeeze can push the part out or make it creep, too litt
 5. Check the grasp: the contact signal after the lift, and if it matters, where the part sits
    relative to the tool.
 
-Treat the amount past contact, grasp height, lift speed and carry speed as settings with a
-response to measure (in-hand drift per millimetre moved), not as constants to guess
-(`failure-repair`). On hardware, prefer a force or current limit to a position target.
+### Characterise the grasp before building on it
+
+The amount past contact, grasp height, lift speed and carry speed are settings with a response
+to measure, not constants to copy, including the ones in this skill's reference routine. The
+working window can be a millimetre wide and it is not monotonic: too little drops the part, too
+much makes it creep or squeezes it out. A policy built on an unmeasured grasp can pass a
+handful of trials and still fail one trial in three.
+
+So spend one early development run on the grasp alone:
+
+1. Vary one setting across the trials of a single run (for example the amount past contact:
+   0, 0.5, 1, 2, 3 mm, one value per trial).
+2. Record, per grasp, the opening at contact, where the part sits relative to the tool right
+   after the lift and again just before lowering, and how far it moves on release.
+3. Pick the middle of the range that held the part still, not its edge.
+4. Take the experiment out, and confirm with a run in which every trial uses the chosen value.
+   A run that passed while it was still varying a setting is five different programs, not
+   evidence for one.
+
+If the part still moves in the hand at the best setting, measure that movement just before
+lowering and release from the measured height (next section). On hardware, prefer a force or
+current limit to a position target.
 
 ## Place the part, not the tool
 
@@ -93,6 +112,7 @@ and place routine with every check: `references/pick-and-place.md`.
 
 - [ ] Every move's error and reachability checked, not assumed
 - [ ] Jaw opening and closing chosen from the part and from contact, with the contact opening recorded
+- [ ] Grip setting chosen from a measured sweep, then confirmed with one uniform run
 - [ ] Grasp verified after the lift
 - [ ] Tool-to-part offset measured and used when placing
 - [ ] Carry height and order derived from what is on the table

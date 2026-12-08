@@ -50,6 +50,16 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
   `rah init` template and the `robot-app-harness` skill now explain how an episode ends and list
   the run-time layout keys.
 
+### Fixed
+
+- `close_until_contact` with a coarse increment (including the default) could return
+  `contact_at: None` while the jaw was still closing on a part. It now waits for the jaw to
+  touch something or stop before reporting that nothing was caught.
+- The policy API reference states the `at` tolerance, that the home pose hides part of the
+  bench from the overhead camera, and that the gripper's `closed` value is a limit, not a
+  grasp setting. The perception reference parks the arm and rejects parts that touch the
+  robot in the image; the motion skill makes measuring the grip setting an explicit step.
+
 ## [1.0.0] - 2026-12-06
 
 First tagged release: 17 skills, installable as six Claude Code plugins.

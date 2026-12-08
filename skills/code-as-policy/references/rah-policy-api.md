@@ -30,7 +30,28 @@ units, limits) and `ctx.safety` (workspace envelope) are also there.
 
 Success is judged with every goal relation holding, the gripper open and the parts at rest;
 the episode ends the moment that is true, and any primitive then raises `p.EpisodeOver`
-(`run` handles it).
+(`run` handles it). `at(object, target)` holds when the object's centre is within 18 mm of the
+target position, so a part that starts inside that distance already counts as placed, and an
+episode can end as a success before the policy has moved it.
+
+## Facts about the simulated rigs
+
+These cost a development run each to discover, so they are written down here:
+
+- **At the home pose the arm hides the middle of the bench from the overhead camera.** A part
+  there is missing or shows as a sliver, and its estimate is centimetres off. Move the tool
+  back toward the arm's base before an overhead look (on the Panda, a tool position of
+  `[-0.2, 0.45, 0.0]` clears the bench in about 25 steps), and accept a part only when no robot
+  pixels touch its segment (`policy-perception`).
+- **The gripper descriptor's `closed` is the jaw's limit, not a grasp setting.** Closing a
+  part to `closed` squeezes it too hard. Use `p.close_until_contact`.
+- **Grip is a narrow window here.** How far the jaw closes past first contact decides whether
+  a held part stays put, sinks in the jaws or is squeezed out. With the Panda reference policy
+  on 20 seeds of `stack-blocks`: 0 mm past contact 2/20, 1 mm 19/20, 3 mm 8/20. The window
+  moves with grasp height and speed, so measure it for your policy (`policy-motion`).
+- **A look costs no simulation steps;** moving to a better viewpoint does.
+- **Runs are cheap, so use more seeds.** `--seeds 1 2 ... 20` on `rah run` takes seconds. The
+  five listed dev seeds are a minimum, not a limit; the held-out seeds stay untouched.
 
 ## Steps
 
@@ -82,7 +103,7 @@ A part's `tracker_id` is in `ctx.part(name)` on bench rigs only.
 | --- | --- |
 | `p.move_to([x, y, z], speed=0.15, tolerance=0.004)` | Straight-line tool move with a fixed top-down tool, then waits to converge. Returns `reached`, `error_m`, `converged`, `ik_residual_max_m`, `state`. |
 | `p.gripper(opening)` | Commands the jaw and waits until it stops |
-| `p.close_until_contact(increment, extra)` | Closes in small steps until the jaw reports an object, then `extra` further. Returns `contact_at` (None if nothing was caught) and `state`. |
+| `p.close_until_contact(increment, extra)` | Closes in small steps until the jaw reports an object, then `extra` further. Returns `contact_at` (the opening at first contact; None only when the jaw finished closing on nothing) and `state`. The default `increment` is coarse (4 mm): pass 0.001 to 0.002 when the contact opening matters. |
 | `p.wait(seconds)` | Lets the simulation run |
 | `p.claim("object_position", id=<part index>, position=[x, y, z])`, `p.claim("holding", id=...)` | States a belief; the report scores it against ground truth, nothing is returned |
 

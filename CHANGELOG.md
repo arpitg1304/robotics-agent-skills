@@ -18,11 +18,16 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
 
 ### Added
 
-- `rah live`: run a policy program online against the ARMATURE studio and watch it step by
-  step in a live page (status, inputs, results, checks, tool state and camera keyframes per
-  step; run, pause and single-step controls). New camera rigs give policies RGB-D images with
-  anonymous segments instead of a tracker. `rah.policy` is the client library; a reference
-  camera pick-and-place policy is in `harness/examples/camera_pick_place`.
+- **Policies:** one program format for the harness. A policy is a Python program of named
+  steps using `rah.policy`; the same file runs as a fast batch (`rah run`, `rah verify`, with
+  episodes side by side) and watched step by step (`rah live`: status, inputs, results, checks,
+  tool state and camera keyframes per step, with run, pause and single-step controls).
+- Camera rigs give policies RGB-D images with anonymous segments instead of a tracker; on
+  bench rigs policies read the tracker and need no browser. Reference policies for both are in
+  `harness/examples/`. Batch runs take about 1 s an episode with a tracker and 5 s with
+  cameras.
+- `harness/examples/camera_stack/`: a policy a coding agent wrote for the Panda camera rig's
+  `stack-blocks` task in three development runs (10/10 on held-out seeds, about 600 steps).
 - `rah export`: write an episode of a live run as a static replay page. A GitHub Pages site in
   `docs/` hosts a landing page and two replays.
 - `code-as-policy` plugin: ten skills for writing robot behaviour as an executable program of
@@ -37,11 +42,23 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
 
 ### Changed
 
+- `rah init` writes a policy (`policy.py`); `--app` writes the older `run(rig)` app, which
+  `rah run --app` still runs.
 - `rah`: an app that returns before its episode ends with every goal relation holding is now
   reported as `returned_early` instead of the evaluator's label (often `slipped` or
   `off_target`), which pointed at the wrong problem; the summary states the success rule. The
   `rah init` template and the `robot-app-harness` skill now explain how an episode ends and list
   the run-time layout keys.
+
+### Fixed
+
+- `close_until_contact` with a coarse increment (including the default) could return
+  `contact_at: None` while the jaw was still closing on a part. It now waits for the jaw to
+  touch something or stop before reporting that nothing was caught.
+- The policy API reference states the `at` tolerance, that the home pose hides part of the
+  bench from the overhead camera, and that the gripper's `closed` value is a limit, not a
+  grasp setting. The perception reference parks the arm and rejects parts that touch the
+  robot in the image; the motion skill makes measuring the grip setting an explicit step.
 
 ## [1.0.0] - 2026-12-06
 

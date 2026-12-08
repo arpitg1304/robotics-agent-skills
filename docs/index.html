@@ -73,9 +73,10 @@
       <section>
         <h2>A policy running live</h2>
         <p class="sub">
-          <code>rah live</code> runs a policy program online against the ARMATURE simulator. The
+          <code>rah live</code> shows a policy program running against the ARMATURE simulator. The
           scene is on the left; on the right, every step the policy declares, with its checks,
-          results and camera keyframes.
+          results and camera keyframes. The same file runs as a fast batch with
+          <code>rah run</code>: five trials in about thirteen seconds.
         </p>
         <img class="shot" src="assets/code-as-policy/live-page.gif" alt="The rah live page: a simulated Franka Panda moves three blocks to their targets while the step list on the right advances through locate, approach, grasp, lift, carry, lower, release and verify for each block." />
       </section>
@@ -131,11 +132,15 @@
 git clone https://github.com/arpitg1304/robotics-agent-skills.git &amp;&amp; cd robotics-agent-skills
 pip install ./harness &amp;&amp; rah setup armature
 
-# Run the reference camera policy and watch it step by step
-rah live --rig armature-panda-cameras --task transfer-blocks harness/examples/camera_pick_place/policy.py
+# Watch the reference camera policy, step by step
+rah live harness/examples/camera_pick_place/policy.py --rig armature-panda-cameras --task transfer-blocks
+
+# Iterate on a policy: the dev seeds as a fast batch (seconds), then the held-out seeds
+rah run    policy.py --rig armature-panda-cameras --task transfer-blocks
+rah verify policy.py --rig armature-panda-cameras --task transfer-blocks
 
 # Export a run as a replay page like the ones above
-rah live ... --frames --headless --close policy.py
+rah run policy.py ... --frames
 rah export runs/&lt;run&gt; --out my-replay</code></pre>
       </section>
 

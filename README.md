@@ -62,7 +62,7 @@ You watch it live in a browser page, pause it, or advance one step at a time. Th
 from the recorded numbers and text.
 
 <p align="center">
-  <img src="docs/assets/harness-loop.svg" alt="The loop: probe the rig, write policy.py, run it on dev seeds with rah live, read steps.jsonl and fix one thing at a time, then verify on held-out seeds. The policy sees only devices: arm, gripper and camera. An evaluator on simulator ground truth reports goal relations, stage progress, belief checks and safety to the developer." width="900">
+  <img src="docs/assets/harness-loop.svg" alt="The loop: probe the rig, write policy.py, run it on dev seeds, read steps.jsonl and fix one thing at a time, then verify on held-out seeds. The policy sees only devices: arm, gripper and camera. An evaluator on simulator ground truth reports goal relations, stage progress, belief checks and safety to the developer." width="900">
 </p>
 
 ### Try it
@@ -77,13 +77,14 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install ./harness
 rah setup armature && rah doctor
 
-# Watch the reference camera policy run, step by step
-rah live --rig armature-panda-cameras --task transfer-blocks harness/examples/camera_pick_place/policy.py
+POLICY=harness/examples/camera_pick_place/policy.py
+RIG="--rig armature-panda-cameras --task transfer-blocks"
 
-rah live ... --step policy.py                         # start paused; advance one step at a time
-rah live ... --headless --speed 0 --close policy.py   # batch run on the dev seeds, no window
-rah live ... --split held_out --headless --speed 0 --close policy.py     # the acceptance run
-rah live ... --frames --headless --close policy.py && rah export runs/<run> --out my-replay
+rah live   $POLICY $RIG           # watch the reference camera policy, step by step
+rah live   $POLICY $RIG --step    # start paused; advance one step at a time
+rah run    $POLICY $RIG           # the dev seeds as a fast batch, no window (about 13 s for 5)
+rah verify $POLICY $RIG           # the held-out seeds
+rah run    $POLICY $RIG --frames && rah export runs/<run> --out my-replay   # a replay page
 ```
 
 To have your agent write a policy, install the skills and ask:
@@ -99,7 +100,7 @@ Use the code-as-policy skill."
 
 | Stage | Skill | Covers |
 | --- | --- | --- |
-| Start here | [code-as-policy](skills/code-as-policy/SKILL.md) | The loop, which skill fits each stage, and the `rah live` policy API |
+| Start here | [code-as-policy](skills/code-as-policy/SKILL.md) | The loop, which skill fits each stage, and the `rah` policy API |
 | Before code | [task-contracts](skills/task-contracts/SKILL.md) | Goal relations, independent verifiers, unknown outcomes, development and held-out trials |
 | Perceive | [policy-perception](skills/policy-perception/SKILL.md) | Segments and depth into object positions: identify by hue, back-project, estimate from the top face, "not found" as a result |
 | Move | [policy-motion](skills/policy-motion/SKILL.md) | Pose-target primitives that report, grasp as a measured setting, placing the part not the tool, carrying a held object |
@@ -125,16 +126,22 @@ Use the code-as-policy skill."
 - **Evidence per step.** Every step's inputs, results, checks, tool state and keyframes are
   recorded, shown live, and exportable as a replay page.
 
-There are two ways to run a program:
+One policy file runs three ways, on two kinds of rig:
 
-| | `rah live` | `rah run` / `rah verify` |
+| Command | For | Speed |
 | --- | --- | --- |
-| Program | A policy of named steps (`rah.policy`), run as its own process | An app function `run(rig)`, run inside the harness |
-| Perception | RGB-D cameras on the `*-cameras` rigs | An object tracker on the `*-bench` rigs |
-| You see | A live page, step by step; replay pages | A report; `rah replay` afterwards |
-| Speed | About 45 s per episode | About 1 s per episode |
-| Use it for | Writing and watching code policies | Fast batch runs and motion logic without perception |
-| Skill | [code-as-policy](skills/code-as-policy/SKILL.md) | [robot-app-harness](skills/robot-app-harness/SKILL.md) |
+| `rah run policy.py` | Iterating: the dev seeds as a batch, episodes side by side, no window | About 1 s an episode with a tracker, 5 s with cameras |
+| `rah live policy.py` | Watching: the live page, step by step, with keyframes | Real time, or faster with `--speed` |
+| `rah verify policy.py` | Accepting: the held-out seeds, once the policy is frozen | As `rah run` |
+
+| Rig | The policy perceives with | Needs a browser |
+| --- | --- | --- |
+| `armature-*-cameras` | RGB-D cameras: `p.look("overhead")`, unlabelled segments | Yes, headless, to render the images |
+| `armature-*-bench` | An object tracker: `p.read("tracker")`, in its own mounted frame | Only for `rah live` |
+
+The skills for it: [code-as-policy](skills/code-as-policy/SKILL.md) for writing policies and
+[robot-app-harness](skills/robot-app-harness/SKILL.md) for the harness loop. An older program
+format (`run(rig)` apps) still runs.
 
 Design, protocol and what is not built yet: [harness/README.md](harness/README.md).
 
@@ -144,10 +151,10 @@ Reference programs written by hand through the loop, each scored on 10 held-out 
 
 | Program | Task | Franka Panda | SO-101 |
 | --- | --- | :---: | :---: |
-| Camera policy (`rah live`) | Move three blocks to their targets | ✅ 10/10 | not evaluated: fails untuned |
-| Tracker app (`rah run`) | Move three blocks to their targets | ✅ 10/10 | ✅ 10/10 |
-| Tracker app (`rah run`) | Same, in reverse order | ✅ 9/10 | ⚠️ 4/10 |
-| Tracker app (`rah run`) | Stack three blocks | ✅ 10/10 | ❌ 0/10 |
+| Camera policy | Move three blocks to their targets | ✅ 10/10 | not evaluated: fails untuned |
+| Tracker app (older format) | Move three blocks to their targets | ✅ 10/10 | ✅ 10/10 |
+| Tracker app (older format) | Same, in reverse order | ✅ 9/10 | ⚠️ 4/10 |
+| Tracker app (older format) | Stack three blocks | ✅ 10/10 | ❌ 0/10 |
 
 - The camera policy estimates block positions within about 1 mm from RGB-D images. Run
   unchanged on the SO-101 it fails at its first step, which the
@@ -367,7 +374,6 @@ def load_skill(task_description: str) -> str:
 
 Code as policy:
 
-- One program format for both `rah live` and `rah run`.
 - Realistic sensing: sensor noise, real detectors and segmenters, a collision-aware planner.
 - Measuring what the skills add, with repeated agent runs on tasks they were not tuned on.
 

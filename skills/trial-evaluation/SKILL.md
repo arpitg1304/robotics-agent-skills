@@ -41,6 +41,22 @@ one. A branch no development trial took is untested; say so, and if the task all
 either construct a development trial that reaches it or report it as a known risk with the
 result.
 
+**A first all-pass is weak evidence.** Five passes out of five is consistent with a true rate
+anywhere from about 57% to 100%: a program that fails three times in ten passes five in a row
+one time in six. Before spending the held-out trials:
+
+- **Clear what you already noticed.** An anomaly written down during development (a part that
+  lands a centimetre off, a step that passed only after a retry, a signal that reads oddly on
+  some trials) is the most likely cause of the held-out failures. Explain it or fix it first.
+- **Freeze a program, not an experiment.** If the passing run still varied a setting by trial,
+  or carried instrumentation that changes behaviour, remove it and pass again with the uniform
+  version.
+- **When trials are cheap, run more development trials.** In simulation, twenty development
+  trials cost little more than five and separate "works" from "usually works".
+
+If the brief fixes a stopping rule that forbids this ("verify at the first full pass"), follow
+the brief, and state in the report which of these three was left open.
+
 ## Choose the budget first
 
 Decide how many trials before running, and what result would count as success, so the stopping
@@ -118,6 +134,7 @@ A template is in `references/report-template.md`.
 | --- | --- |
 | Stopping as soon as the numbers look good | Fix the budget before running |
 | Tuning on the held-out trials | Develop on dev trials; evaluate once per frozen version |
+| Freezing at the first all-pass with a known anomaly still open | Explain or fix the anomaly, or report it as left open |
 | "B is better: 9/10 vs 7/10" | Paired test on the same trials; say it is inconclusive if it is |
 | Reporting a rate without an interval | Count plus Wilson interval plus conditions |
 | Simulation results presented as hardware results | Name the environment and its fidelity limits |

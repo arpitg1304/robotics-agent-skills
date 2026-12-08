@@ -61,9 +61,9 @@
     <circle cx="22" cy="22" r="11" fill="#1f6feb"/>
     <text x="22" y="26" text-anchor="middle" class="sans num">3</text>
     <text x="40" y="27" class="sans step">RUN</text>
-    <text x="14" y="52" class="mono cmd">rah live</text>
-    <text x="14" y="74" class="sans body">Dev seeds, watched step</text>
-    <text x="14" y="90" class="sans body">by step or in batch</text>
+    <text x="14" y="52" class="mono cmd">rah run / live</text>
+    <text x="14" y="74" class="sans body">Dev seeds: fast batch,</text>
+    <text x="14" y="90" class="sans body">or watched step by step</text>
   </g>
 
   <!-- Step 4: read -->
@@ -84,7 +84,7 @@
     <circle cx="22" cy="22" r="11" fill="#238636"/>
     <text x="22" y="26" text-anchor="middle" class="sans num">5</text>
     <text x="40" y="27" class="sans step">VERIFY</text>
-    <text x="14" y="52" class="mono cmd" style="fill:#3fb950">--split held_out</text>
+    <text x="14" y="52" class="mono cmd" style="fill:#3fb950">rah verify</text>
     <text x="14" y="74" class="sans body">Seeds the policy</text>
     <text x="14" y="90" class="sans body">was never tuned against</text>
   </g>

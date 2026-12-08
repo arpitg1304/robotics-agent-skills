@@ -1,11 +1,11 @@
-# Reading a `rah live` run
+# Reading a `rah` policy run
 
 ## Files
 
 ```text
 runs/<run>/report.json                 outcome per episode, goal relations, beliefs, policy_steps, first_failed_step
 runs/<run>/episode-<seed>/steps.jsonl  one record per step
-runs/<run>/episode-<seed>/keyframes/   NNN-before.png / NNN-after.png from the overhead camera
+runs/<run>/episode-<seed>/keyframes/   NNN-before.png / NNN-after.png from the overhead camera (`rah live`, or `--keyframes`)
 runs/<run>/episode-<seed>/policy.log   what the policy printed, including a traceback if it crashed
 ```
 
@@ -60,9 +60,9 @@ ground truth; if they did not, start in perception.
 
 ## Watching live
 
-`rah live ... --step policy.py` opens the page paused. Step advances one policy step; Run
+`rah live policy.py ... --step` opens the page paused. Step advances one policy step; Run
 continues; selecting a step shows its checks, inputs, results, tool state before and after,
 and the keyframes with any points the step drew (`s.show_point`). Use it to watch the one step
 you are investigating, on the seed that fails, rather than whole runs.
 
-`rah replay runs/<run> --seed N` re-simulates a finished episode with its event timeline.
+`rah export runs/<run> --seed N --out <dir>` writes a finished episode as a static replay page.

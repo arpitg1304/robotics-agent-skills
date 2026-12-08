@@ -14,7 +14,7 @@ from . import __version__
 from .backend import ARMATURE_REPO, DEFAULT_ARMATURE_HOME, Backend, BackendError
 from .replay import serve
 from .rig import Rig, builtin, load_rig, load_task, resolve
-from .runner import format_summary, run
+from .runner import format_summary, is_policy_program, run
 
 APP_TEMPLATE = '''"""Application for rig '{rig}', task '{task}'.
 
@@ -36,6 +36,41 @@ def run(rig):
     # rest, and the episode ends the moment that is true. After the last action, keep calling
     # rig.step() until rig.done (or EpisodeOver is raised); returning early is a failure.
     raise NotImplementedError("Write the application.")
+'''
+
+
+POLICY_TEMPLATE = '''"""Policy for rig '{rig}', task '{task}'.
+
+Task: {instruction}
+
+    rah probe --rig {rig_ref}                                   # the devices
+    rah run policy.py --rig {rig_ref} --task {task_ref}         # dev seeds, fast
+    rah live policy.py --rig {rig_ref} --task {task_ref}        # watch it, step by step
+    rah verify policy.py --rig {rig_ref} --task {task_ref}      # held-out seeds, once
+"""
+
+from rah import policy as p
+
+
+def main(ctx):
+    # ctx.layout   goal relations, targets, parts, clearance_height_m, home_tcp
+    # ctx.devices  descriptors: units, limits, gripper open/closed, cameras or tracker
+    #
+    # Write the policy as named steps. Each step says what it expects and checks it:
+    #
+    #     with p.step("locate object_0") as s:
+    #         ...
+    #         s.check("found", found)
+    #
+    # Perception: p.look("overhead") on camera rigs, p.read("tracker") on bench rigs.
+    # Motion:     p.move_to([x, y, z]), p.gripper(opening), p.close_until_contact().
+    with p.step("first look") as s:
+        s.result["layout"] = ctx.layout
+        s.result["state"] = p.state()
+    raise NotImplementedError("Write the policy.")
+
+
+p.run(main)   # runs main(ctx), then keeps stepping until the episode ends
 '''
 
 
@@ -117,7 +152,8 @@ def cmd_probe(args) -> int:
 def cmd_init(args) -> int:
     manifest, task = load_rig(args.rig), load_task(args.task)
     workspace = Path(args.workspace)
-    app = workspace / "app.py"
+    app = workspace / ("app.py" if args.app else "policy.py")
+    template = APP_TEMPLATE if args.app else POLICY_TEMPLATE
     if app.exists():
         print(f"{app} already exists; not overwriting.", file=sys.stderr)
         return 1
@@ -126,7 +162,7 @@ def cmd_init(args) -> int:
     if not lessons.exists():
         lessons.write_text(LESSONS_TEMPLATE.format(rig=manifest["name"]), encoding="utf-8")
     app.write_text(
-        APP_TEMPLATE.format(
+        template.format(
             rig=manifest["name"],
             task=task["name"],
             instruction=task["instruction"],
@@ -146,16 +182,32 @@ def cmd_run(args) -> int:
     if not seeds:
         print(f"error: task '{task['name']}' has no {split} seeds; pass --seeds.", file=sys.stderr)
         return 2
+    program = args.program or args.app
+    if not program:
+        print("error: give the program to run, e.g. `rah run policy.py --rig ... --task ...`.", file=sys.stderr)
+        return 2
+    if not Path(program).is_file():
+        print(f"error: {program} not found.", file=sys.stderr)
+        return 2
     stamp = f"{time.strftime('%Y%m%d-%H%M%S')}-{task['name']}-{split}"
     out_dir = Path(args.out) if args.out else Path("runs") / stamp
-    summary = run(manifest, task, args.app, seeds, out_dir, args.timeout, split, args.note)
+    if is_policy_program(program):
+        from .live.session import run_policy
+
+        summary = run_policy(
+            manifest, task, program, seeds, out_dir, headless=True, speed=0, step_mode=False,
+            timeout_s=args.timeout, split=split, note=args.note, keep_open=False,
+            keyframes=args.keyframes, frames=6 if args.frames else 0, jobs=args.jobs,
+        )
+    else:
+        summary = run(manifest, task, program, seeds, out_dir, args.timeout, split, args.note)
     print(format_summary(summary))
     print(f"report: {out_dir / 'report.json'}")
     return 0 if summary["succeeded"] == len(seeds) else 1
 
 
 def cmd_live(args) -> int:
-    from .live.session import run_live
+    from .live.session import run_policy
 
     manifest, task = load_rig(args.rig), load_task(args.task)
     seeds = args.seeds or task.get("seeds", {}).get(args.split)
@@ -164,7 +216,7 @@ def cmd_live(args) -> int:
         return 2
     stamp = f"{time.strftime('%Y%m%d-%H%M%S')}-{task['name']}-{args.split}-live"
     out_dir = Path(args.out) if args.out else Path("runs") / stamp
-    summary = run_live(
+    summary = run_policy(
         manifest, task, args.policy, seeds, out_dir, headless=args.headless, speed=args.speed,
         step_mode=args.step, timeout_s=args.timeout, split=args.split, note=args.note,
         keep_open=not args.close, record=Path(args.record) if args.record else None,
@@ -217,20 +269,29 @@ def main(argv: list[str] | None = None) -> int:
     probe.add_argument("--rig", required=True, help="Rig file, or a built-in rig name (see `rah list`).")
     probe.set_defaults(handler=cmd_probe)
 
-    init = commands.add_parser("init", help="Create an application skeleton in a workspace directory.")
+    init = commands.add_parser("init", help="Create a policy skeleton (policy.py) in a workspace directory.")
     init.add_argument("workspace")
     init.add_argument("--rig", required=True)
     init.add_argument("--task", required=True)
+    init.add_argument("--app", action="store_true", help="Write an older-style app.py defining run(rig) instead.")
     init.set_defaults(handler=cmd_init)
 
     for name, split, text in (
-        ("run", "dev", "Run an application on the task's dev seeds. Iterate against this."),
+        ("run", "dev", "Run a program on the task's dev seeds, fast and without a window. Iterate against this."),
         ("verify", "held_out", "Acceptance run on the task's held-out seeds. Do not tune against it."),
     ):
         runner = commands.add_parser(name, help=text)
+        runner.add_argument("program", nargs="?",
+                            help="The program: a policy (uses rah.policy) or an app defining run(rig).")
         runner.add_argument("--rig", required=True)
         runner.add_argument("--task", required=True)
-        runner.add_argument("--app", required=True, help="Python file defining run(rig).")
+        runner.add_argument("--app", help="Same as the positional program (the older spelling).")
+        runner.add_argument("--jobs", type=int, default=4,
+                            help="Policies: episodes to run side by side (default 4).")
+        runner.add_argument("--keyframes", action="store_true",
+                            help="Policies on camera rigs: save a camera image before and after every step.")
+        runner.add_argument("--frames", action="store_true",
+                            help="Policies: save frames of the 3D scene, for `rah export`.")
         runner.add_argument("--note", default="", help="What this attempt changes; recorded in the ledger.")
         runner.add_argument("--out", help="Output directory (default: runs/<timestamp>-<task>-<split>).")
         runner.add_argument("--timeout", type=float, default=120, help="Wall-clock seconds per episode; 0 disables.")
@@ -239,7 +300,7 @@ def main(argv: list[str] | None = None) -> int:
         runner.set_defaults(handler=cmd_run, split=split, seeds=None)
 
     live = commands.add_parser(
-        "live", help="Run a policy program online against the ARMATURE studio, step by step in a live page.")
+        "live", help="Watch a policy run: the ARMATURE studio with every step, its checks and keyframes.")
     live.add_argument("policy", help="Python program using rah.policy (named steps, primitives).")
     live.add_argument("--rig", required=True, help="Rig file or built-in name; camera rigs end in -cameras.")
     live.add_argument("--task", required=True)

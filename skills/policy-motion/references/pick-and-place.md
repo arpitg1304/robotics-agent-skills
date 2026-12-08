@@ -1,10 +1,14 @@
-# A grasp and place routine with its checks (`rah live`)
+# A grasp and place routine with its checks (`rah` policies)
 
 Each phase is a step; each step says what it expected. `locate` is the perception routine from
-`policy-perception`. Speeds and offsets here are starting points to measure, not answers.
+`policy-perception`. Speeds and offsets here are starting points to measure, not answers:
+`GRIP_EXTRA_M` in particular decides whether a held part stays put, and the sweep below is how
+to choose it.
 
 ```python
 from rah import policy as p
+
+GRIP_EXTRA_M = 0.001      # how far the jaw closes past first contact: measure it (see the sweep)
 
 
 def pick(ctx, name, centre):
@@ -23,7 +27,7 @@ def pick(ctx, name, centre):
         s.check("converged", r["converged"], error_m=r["error_m"])
 
     with p.step(f"grasp {name}") as s:
-        r = p.close_until_contact(increment=0.002, extra=0.001)
+        r = p.close_until_contact(increment=0.002, extra=GRIP_EXTRA_M)
         s.result["contact_at"] = r["contact_at"]         # compare with the part's width
         s.require("holding", r["state"]["holding"])      # nothing caught: stop here
         tcp = r["state"]["tcp"]
@@ -53,6 +57,23 @@ def place(ctx, name, target, offset, carry_height):
         r = p.move_to([target[0] + offset[0], carry_height, target[2] + offset[2]], speed=0.15)
         s.check("released", not r["state"]["holding"])
 ```
+
+## Sweep the grip setting once, then fix it
+
+```python
+SWEEP_M = [0.0, 0.0005, 0.001, 0.002, 0.003]
+
+def grip_extra(ctx):
+    """Experiment run only: one value per trial. Remove before the confirming run."""
+    return SWEEP_M[ctx.task["seed"] % len(SWEEP_M)]
+```
+
+In the sweep run, record for every grasp the opening at contact and the part's offset from the
+tool after the lift and before lowering (from the trace on a simulator, from a wrist camera or
+a second look on hardware). The working window can be a millimetre wide (the `rah` API
+reference gives numbers for its simulator), and it moves when the grasp height, the speed or
+the part changes. So measure it for the policy you have, then delete the sweep and confirm with
+a uniform run.
 
 ## Carry height from what is on the table
 

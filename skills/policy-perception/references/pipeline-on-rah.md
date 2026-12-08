@@ -1,4 +1,4 @@
-# The perception pipeline on `rah live`
+# The perception pipeline on `rah` camera rigs
 
 Camera rigs (`armature-panda-cameras`, `armature-so101-cameras`) have an `overhead` and a
 `wrist` RGB-D camera and no tracker. `p.look()` returns the image, metric depth, calibration
@@ -10,14 +10,28 @@ shuffled per episode.
 ```python
 from rah import policy as p
 
+PARK = [-0.2, 0.45, 0.0]      # a tool position that clears the camera's view: per rig, measured
+
+
+def touches_robot(view, segment, margin=3):
+    """True when a robot pixel (segment 1) lies inside the part's image box grown by `margin`."""
+    u0, v0, u1, v1 = segment.bbox()
+    return any(view.segments[v * view.width + u] == 1
+               for v in range(max(0, v0 - margin), min(view.height, v1 + margin + 1))
+               for u in range(max(0, u0 - margin), min(view.width, u1 + margin + 1)))
+
+
 def locate(ctx, names, step):
     """World-frame centre of each named part, from the overhead camera."""
     parts = {n: ctx.part(n) for n in names}
+    r = p.move_to(PARK, speed=0.4)                                    # the arm out of the camera's view
+    step.check("parked", r["converged"], error_m=round(r["error_m"], 4))
     view = p.look("overhead")
     found = p.assign_by_colour(p.objects(view), {n: parts[n]["appearance"]["rgb_hex"] for n in names})
     centres = {}
     for name, (segment, hue) in found.items():
         step.require(f"{name} visible", segment is not None)          # "not found" is a result
+        step.require(f"{name} clear of the arm", not touches_robot(view, segment))
         step.check(f"{name} hue matches", hue < 25, hue_diff=round(hue, 1))
         box = p.fit_box(segment.top_points())                         # the top face only
         centre = [box.centre[0], box.upper[1] - parts[name]["height_m"] / 2, box.centre[2]]
@@ -29,11 +43,16 @@ def locate(ctx, names, step):
     return centres
 ```
 
+`PARK` is a tool position from which the arm covers none of the work area. The home pose is
+usually not one. The API reference lists what is known per rig; otherwise try two or three
+candidates on the first run (pulled back toward the arm's base, swung to either side), keep the
+one where no part touches the robot, and keep a second as a fallback.
+
 ## Why each line is there
 
 | Line | Without it |
 | --- | --- |
-| Move the arm away before `look` | The arm hides parts of the scene; a hidden part's segment is small or missing, and its centroid is wrong by centimetres |
+| Park, then `look`, then require the part clear of the arm | The arm hides parts of the scene; a hidden part's segment is small or missing, and its centroid is wrong by centimetres. A soft size check lets a sliver through; the `require` does not |
 | `assign_by_colour` (hue, one segment per name) | Nearest-RGB matching gives two names the same segment when rendered colours are washed out |
 | `require(... visible)` and the hue check | The best wrong candidate is used silently |
 | `top_points()` then `fit_box` | A centroid of all visible points sits toward the camera-facing side and too high or low |

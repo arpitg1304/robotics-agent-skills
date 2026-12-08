@@ -2,7 +2,7 @@
 
 The policy asks for the same things everywhere; what answers changes.
 
-| The policy asks for | `rah live` | ROS 2 with MoveIt | cuRobo or another GPU planner | A bare controller |
+| The policy asks for | `rah` policies | ROS 2 with MoveIt | cuRobo or another GPU planner | A bare controller |
 | --- | --- | --- | --- | --- |
 | Move the tool to a pose | `p.move_to(xyz)`: straight line, fixed top-down tool, reports error and IK residual | Plan and execute to a pose goal; Cartesian path for straight lines | Plan to pose with a collision world | Your own IK plus a joint trajectory |
 | Know it arrived | `converged`, `error_m` | Result code, then compare TF of the tool with the goal | Result plus measured state | Compare measured and commanded |
@@ -14,7 +14,7 @@ The policy asks for the same things everywhere; what answers changes.
 
 ## Notes
 
-- **`rah live`** has no collision-aware planner: the policy owns waypoints, order and carry
+- **`rah`** has no collision-aware planner: the policy owns waypoints, order and carry
   heights. Its simulator uses velocity-limited kinematic servos and approximate collision, so
   grip behaviour there is the simulator's model, not a real gripper's.
 - **MoveIt:** add what perception found to the planning scene before planning, attach the

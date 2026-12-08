@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import importlib.util
 import json
@@ -29,6 +30,21 @@ def load_app(path: str | Path):
     if not callable(getattr(module, "run", None)):
         raise SystemExit(f"{path}: an app must define run(rig).")
     return module
+
+
+def is_policy_program(path: str | Path) -> bool:
+    """True for a policy program (it imports `rah.policy`), False for a legacy `run(rig)` app."""
+    try:
+        tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    except SyntaxError:
+        return False  # let the app loader report the error with its line number
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.module == "rah.policy" or (node.module == "rah" and any(a.name == "policy" for a in node.names)):
+                return True
+        elif isinstance(node, ast.Import) and any(a.name == "rah.policy" for a in node.names):
+            return True
+    return False
 
 
 def _raise_timeout(signum, frame):

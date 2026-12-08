@@ -48,20 +48,23 @@ perceive ──> plan motion ──> program of steps ──> run online, watche
 
 Load each skill when you reach its stage, not all at once.
 
-## Running a policy online with `rah live`
+## Running a policy with `rah`
 
-This repository's harness runs a policy as its own process against the ARMATURE simulator and
-shows it step by step in a live page: the 3D scene on one side, and on the other every step
-with its status, inputs, results, checks, tool state before and after, and overhead keyframes
-with the points the step chose to draw.
+This repository's harness runs a policy as its own process against the ARMATURE simulator.
+The same file runs fast in batches for iterating, and watched step by step in a live page: the
+3D scene on one side, and on the other every step with its status, inputs, results, checks,
+tool state before and after, and overhead keyframes with the points the step chose to draw.
 
 ```bash
 rah list                                                   # camera rigs end in -cameras
-rah live --rig armature-panda-cameras --task transfer-blocks my_policy.py           # watch it
-rah live ... --step my_policy.py                           # start paused; advance step by step
-rah live ... --headless --speed 0 --close my_policy.py     # batch run on the dev seeds
-rah live ... --split held_out --headless --speed 0 --close my_policy.py             # evaluate
+rah run    my_policy.py --rig armature-panda-cameras --task transfer-blocks   # dev seeds, seconds
+rah live   my_policy.py --rig armature-panda-cameras --task transfer-blocks   # watch it
+rah live   my_policy.py ... --step                         # start paused; advance step by step
+rah verify my_policy.py --rig armature-panda-cameras --task transfer-blocks   # held-out, once
 ```
+
+Iterate with `rah run`: it is fast enough to rerun after every change, and to use more seeds
+when a result is in doubt.
 
 A policy is a Python program using `rah.policy`:
 
@@ -81,11 +84,15 @@ p.run(main)                                      # runs main, then keeps steppin
 ```
 
 The full API, the files a run writes and how to read them: `references/rah-policy-api.md`. A
-complete camera-based pick and place: `harness/examples/camera_pick_place/policy.py`.
+complete camera-based pick and place: `harness/examples/camera_pick_place/policy.py`. A
+stacking policy an agent wrote, with a survey for a clear view, a measured grip and retries:
+`harness/examples/camera_stack/policy.py`.
 
 On camera rigs there is no object tracker. The camera gives pixels grouped into anonymous
 segments; nothing tells the program which segment is which object or where it is. That is
-deliberate: perception is part of the policy.
+deliberate: perception is part of the policy. Bench rigs have a tracker instead
+(`p.read("tracker")`, in its own mounted frame), for working on motion without perception; a
+tracker example is in `harness/examples/tracker_pick_place/policy.py`.
 
 ## Habits that hold at every stage
 

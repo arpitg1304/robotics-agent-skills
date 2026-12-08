@@ -1,15 +1,15 @@
-"""`rah live`: run a policy program online against ARMATURE, watched step by step.
+"""Run policy programs against a rig: watched live, or in fast batches.
 
-Three processes take part:
+Up to three processes take part:
 
-- the backend bridge (Node), the authoritative simulator, as in `rah run`;
-- a browser with the ARMATURE studio, which re-simulates every action in step with the bridge
-  (the simulator is deterministic per seed), renders it live and takes camera captures;
-- the policy, a separate program that calls the primitives below over HTTP (see `rah.policy`).
+- the backend bridge (Node), the authoritative simulator and evaluator;
+- the policy, a separate program that calls the primitives below over HTTP (see `rah.policy`);
+- a browser with the ARMATURE studio, only when something needs to be seen: a person watching
+  (`rah live`), or a rig with cameras, whose images the studio renders. It re-simulates every
+  action in step with the bridge (the simulator is deterministic per seed).
 
-The harness owns the motion primitives, safety and the evaluator, records every step the
-policy declares (inputs, results, checks, state and keyframes before and after) and streams it
-all to the live page.
+The harness owns the motion primitives, safety and the evaluator, and records every step the
+policy declares (inputs, results, checks, state, and keyframes when asked).
 """
 
 from __future__ import annotations
@@ -93,16 +93,18 @@ class BrowserChannel:
 
 class LiveSession:
     def __init__(self, manifest: dict, task: dict, out_dir: Path, *, headless: bool, speed: float,
-                 step_mode: bool, keyframes: bool = True, record: Path | None = None, frames: int = 0):
+                 step_mode: bool, keyframes: bool | None = None, record: Path | None = None, frames: int = 0):
         self.manifest = manifest
         self.task = task
         self.out_dir = out_dir
         self.headless = headless
         self.speed = speed
-        self.keyframes = keyframes
         self.record = record
         self.frame_every = frames  # save a JPEG of the scene every N control ticks (0 = off)
         self.watched = not headless or record is not None  # someone, or a recording, is looking
+        # Keyframes cost a camera capture before and after every step: on when watched, off in
+        # batch runs unless asked for.
+        self.keyframes = self.watched if keyframes is None else keyframes
         self.channel = BrowserChannel()
         self.events: list[dict] = []
         self._events_lock = threading.Lock()
@@ -114,6 +116,9 @@ class LiveSession:
         self._pending_actions: list = []
         cameras = manifest.get("peripherals", {}).get("cameras")
         self.camera_spec = cameras or None
+        # The studio is needed to show the run, to record frames, or to render camera images.
+        self.use_browser = self.watched or frames > 0 or self.camera_spec is not None
+        self.browser = None
 
     # -- events for the page --
 
@@ -128,16 +133,21 @@ class LiveSession:
     # -- lifecycle --
 
     def start(self) -> str:
-        home = resolve_armature_home(self.manifest["backend"].get("home"))
-        studio = home / STUDIO_BUILD
-        if not studio.is_file():
-            raise BackendError(f"{studio} not found. Run `rah setup armature` (it builds the studio page).")
-        self.studio = studio
+        self.studio = None
+        if self.use_browser:
+            home = resolve_armature_home(self.manifest["backend"].get("home"))
+            self.studio = home / STUDIO_BUILD
+            if not self.studio.is_file():
+                raise BackendError(
+                    f"{self.studio} not found. Run `rah setup armature` (it builds the studio page), which "
+                    "watching a run and rigs with cameras need.")
         self.backend = Backend(self.manifest["backend"])
         self.rig = Rig(self.backend, self.manifest)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{self.server.server_address[1]}/"
+        if not self.use_browser:
+            return url
         node = shutil.which("node")
         self.browser = subprocess.Popen(
             [node, str(BROWSER), url, str(home), "headless" if self.headless else "headed",
@@ -156,17 +166,20 @@ class LiveSession:
         return url
 
     def close(self) -> None:
-        for closer in (lambda: self.browser.stdin.close(), lambda: self.browser.wait(10),
-                       self.server.shutdown, self.backend.close):
+        closers = [self.server.shutdown, self.server.server_close, self.backend.close]
+        if self.browser is not None:
+            closers = [lambda: self.browser.stdin.close(), lambda: self.browser.wait(10), *closers]
+        for closer in closers:
             try:
                 closer()
             except Exception:  # noqa: BLE001 - best effort shutdown
                 pass
-        if self.browser.poll() is None:
-            self.browser.kill()
-            self.browser.wait()
-        if self.browser.stderr:
-            self.browser.stderr.close()
+        if self.browser is not None:
+            if self.browser.poll() is None:
+                self.browser.kill()
+                self.browser.wait()
+            if self.browser.stderr:
+                self.browser.stderr.close()
 
     def devices(self) -> dict:
         devices = dict(self.rig.devices)
@@ -184,14 +197,15 @@ class LiveSession:
 
     def run_episode(self, seed: int, command: list[str], cwd: Path, timeout_s: float) -> dict:
         directory = self.out_dir / f"episode-{seed}"
-        (directory / "keyframes").mkdir(parents=True, exist_ok=True)
+        directory.mkdir(parents=True, exist_ok=True)
         with self._lock:
             self.rig._begin(self.task, seed)
-            mirror = self.backend.request("mirror")
-            self.channel.request("reset", robot=mirror["robot"], config=mirror["config"])
+            if self.use_browser:
+                mirror = self.backend.request("mirror")
+                self.channel.request("reset", robot=mirror["robot"], config=mirror["config"])
             context = self._public_context()
             self.episode = {"seed": seed, "dir": directory, "steps": [], "open": {}, "context": context,
-                            "views": 0, "mirror": mirror, "log": []}
+                            "views": 0, "log": []}
         self.emit("episode_start", seed=seed, context=context)
         # The policy imports `rah.policy`; make the package importable when rah runs from a checkout.
         path = os.pathsep.join(filter(None, [str(PACKAGE_DIR.parent), os.environ.get("PYTHONPATH")]))
@@ -227,6 +241,7 @@ class LiveSession:
             report["policy_steps"] = [_summary(step) for step in self.episode["steps"]]
             first = next((s for s in self.episode["steps"] if s["status"] != "ok"), None)
             report["first_failed_step"] = first["name"] if first else None
+            report["timing"] = self.episode.get("timing", {})
             self._write_episode(directory, result)
             self.episode = None
         self.emit("episode_end", seed=seed, report=_public_report(report))
@@ -280,11 +295,24 @@ class LiveSession:
         self.control["advance"].wait()
         self.control["advance"].clear()
 
+    def _browser(self, op: str, **fields):
+        """A browser request, with its wall time added to the episode's timing."""
+        started = time.monotonic()
+        try:
+            return self.channel.request(op, **fields)
+        finally:
+            if self.episode is not None:
+                timing = self.episode.setdefault("timing", {})
+                timing[op] = round(timing.get(op, 0.0) + time.monotonic() - started, 4)
+                timing[op + "_calls"] = timing.get(op + "_calls", 0) + 1
+
     # -- simulation --
 
     def _advance(self, n: int = 1) -> dict:
-        result = self.backend.request("step", n=n, actions=True)
+        result = self.backend.request("step", n=n, actions=self.use_browser)
         self.rig.done = result["done"]
+        if not self.use_browser:
+            return result
         self._pending_actions.extend(result.get("actions", []))
         # Watched: send actions in small batches so the studio animates smoothly. Headless: only
         # when an image is needed (captures and keyframes flush first) or the episode ends.
@@ -300,8 +328,11 @@ class LiveSession:
     def _flush(self) -> None:
         if self._pending_actions:
             actions, self._pending_actions = self._pending_actions, []
-            result = self.channel.request("play", actions=actions, speed=self.speed, timeout=600,
-                                          frame_every=self.frame_every)
+            result = self._browser("play", actions=actions, speed=self.speed, timeout=600,
+                                   frame_every=self.frame_every)
+            if self.episode is not None:
+                self.episode.setdefault("timing", {})["mirrored_ticks"] = (
+                    self.episode.get("timing", {}).get("mirrored_ticks", 0) + len(actions))
             if self.episode is not None:
                 for frame in (result or {}).get("frames", []):
                     path = self.episode["dir"] / "frames" / f"{frame['tick']:06d}.jpg"
@@ -413,6 +444,22 @@ class LiveSession:
             if self.rig.read("gripper")["object_detected"]:
                 contact = self.rig.read("gripper")["position"]
                 break
+        if contact is None and not self.rig.done:
+            # A large increment outruns the velocity-limited jaw: the command is at the limit
+            # while the jaw is still closing. Wait until it touches something or stops, so
+            # "nothing caught" is only reported once the jaw has finished moving.
+            last, still = None, 0
+            for _ in range(round(2.0 * self.rig.task["control_hz"])):
+                self._advance()
+                sample = self.rig.read("gripper")
+                if sample["object_detected"]:
+                    contact = sample["position"]
+                    self.rig.write("gripper", position=contact)  # hold at contact, not at the limit
+                    break
+                still = still + 1 if last is not None and abs(sample["position"] - last) < 1e-5 else 0
+                last = sample["position"]
+                if still >= 3 or self.rig.done:
+                    break
         if contact is not None and extra:
             self.rig.write("gripper", position=contact + direction * abs(extra))
             self._advance(4)
@@ -423,10 +470,14 @@ class LiveSession:
         if not self.camera_spec:
             raise PolicyError("This rig has no cameras. Use a camera rig (rah list).")
         self._flush()
-        raw = self.channel.request("capture", camera=camera)
+        raw = self._browser("capture", camera=camera)
         view = decode_capture(base64.b64decode(raw["zip"]), self.episode["seed"])
         self.episode["views"] += 1
         return encode_view(view)
+
+    def op_read(self, device: str) -> dict:
+        """Latest sample from a device on the bus (arm, gripper, tracker). Check `stamp`."""
+        return self.rig.read(device)
 
     def op_claim(self, kind: str, **fields) -> dict:
         self.rig.claim(kind, **fields)
@@ -467,12 +518,13 @@ class LiveSession:
         if not (self.keyframes and self.camera_spec) or self.rig.done:
             return None
         try:
-            raw = self.channel.request("capture", camera="overhead")
+            raw = self._browser("capture", camera="overhead")
         except BackendError:
             return None
         view = decode_capture(base64.b64decode(raw["zip"]), self.episode["seed"])
         index = len(self.episode["steps"]) + len(self.episode["open"])
         file = f"episode-{self.episode['seed']}/keyframes/{index:03d}-{when}.png"
+        (self.out_dir / file).parent.mkdir(exist_ok=True)
         (self.out_dir / file).write_bytes(view["rgb_png"])
         return {"file": file, "K": view["K"], "world_from_optical": view["world_from_optical"],
                 "width": view["width"], "height": view["height"]}
@@ -566,34 +618,89 @@ def _handler(session: LiveSession):
     return Handler
 
 
-def run_live(manifest: dict, task: dict, policy: str, seeds: list[int], out_dir: Path, *, headless: bool,
-             speed: float, step_mode: bool, timeout_s: float, split: str, note: str, keep_open: bool,
-             record: Path | None = None, frames: int = 0) -> dict:
+def _save_episode(out_dir: Path, manifest: dict, task: dict, seed: int, episode: dict) -> dict:
+    directory = out_dir / f"episode-{seed}"
+    with (directory / "trace.jsonl").open("w", encoding="utf-8") as handle:
+        for row in episode["trace"]:
+            handle.write(json.dumps(row) + "\n")
+    if episode["replay"]:
+        replay = {"rig": manifest["name"], "task": task["name"], "instruction": task["instruction"],
+                  "seed": seed, **episode["replay"], "report": episode["report"],
+                  "checkpoints": [[row["step"], row["objects"]] for row in episode["trace"]]}
+        (out_dir / f"episode-{seed}.replay.json").write_text(json.dumps(replay), encoding="utf-8")
+    return episode["report"]
+
+
+def run_policy(manifest: dict, task: dict, policy: str, seeds: list[int], out_dir: Path, *, headless: bool,
+               speed: float, step_mode: bool, timeout_s: float, split: str, note: str, keep_open: bool,
+               record: Path | None = None, frames: int = 0, keyframes: bool | None = None,
+               jobs: int = 1) -> dict:
+    """Run a policy program once per seed and write the run directory.
+
+    Watched (not headless, or recording): one session, episodes in order, a live page.
+    Batch (headless): up to `jobs` sessions side by side, each with its own simulator.
+    """
     policy_path = Path(policy).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    session = LiveSession(manifest, task, out_dir, headless=headless, speed=speed, step_mode=step_mode,
-                          record=record, frames=frames)
-    url = session.start()
-    print(f"Live page: {url}", flush=True)
-    episodes = []
+    command = [sys.executable, str(policy_path)]
+    watched = not headless or record is not None
+    jobs = 1 if watched else max(1, min(jobs, len(seeds)))
+
+    def new_session() -> LiveSession:
+        return LiveSession(manifest, task, out_dir, headless=headless, speed=speed, step_mode=step_mode,
+                           record=record, frames=frames, keyframes=keyframes)
+
+    reports: dict[int, dict] = {}
+    session = new_session()
     try:
-        for seed in seeds:
-            episode = session.run_episode(seed, [sys.executable, str(policy_path)], policy_path.parent, timeout_s)
-            directory = out_dir / f"episode-{seed}"
-            with (directory / "trace.jsonl").open("w", encoding="utf-8") as handle:
-                for row in episode["trace"]:
-                    handle.write(json.dumps(row) + "\n")
-            if episode["replay"]:
-                replay = {"rig": manifest["name"], "task": task["name"], "instruction": task["instruction"],
-                          "seed": seed, **episode["replay"], "report": episode["report"],
-                          "checkpoints": [[row["step"], row["objects"]] for row in episode["trace"]]}
-                (out_dir / f"episode-{seed}.replay.json").write_text(json.dumps(replay), encoding="utf-8")
-            episodes.append(episode["report"])
+        url = session.start()
+        if not headless:
+            print(f"Live page: {url}", flush=True)
+        backend_info = session.backend.info
+        if jobs == 1:
+            for seed in seeds:
+                episode = session.run_episode(seed, command, policy_path.parent, timeout_s)
+                reports[seed] = _save_episode(out_dir, manifest, task, seed, episode)
+        else:
+            pending: queue.Queue = queue.Queue()
+            for seed in seeds:
+                pending.put(seed)
+            errors: list[BaseException] = []
+
+            def worker(own: LiveSession | None) -> None:
+                mine = own
+                try:
+                    if mine is None:
+                        mine = new_session()
+                        mine.start()
+                    while not errors:
+                        try:
+                            seed = pending.get_nowait()
+                        except queue.Empty:
+                            return
+                        episode = mine.run_episode(seed, command, policy_path.parent, timeout_s)
+                        reports[seed] = _save_episode(out_dir, manifest, task, seed, episode)
+                except BaseException as error:  # noqa: BLE001 - reported from the main thread
+                    errors.append(error)
+                finally:
+                    if mine is not None and mine is not own:
+                        mine.close()
+
+            threads = [threading.Thread(target=worker, args=(session if i == 0 else None,)) for i in range(jobs)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            if errors:
+                raise errors[0]
+
+        episodes = [reports[seed] for seed in seeds]
+        mode = "live" if watched else "batch"
         summary = {
             "rig": manifest["name"], "task": task["name"], "instruction": task["instruction"],
             "app": str(policy_path),
-            "app_digest": app_digest(policy_path), "split": split, "note": note, "mode": "live",
-            "backend": session.backend.info,
+            "app_digest": app_digest(policy_path), "split": split, "note": note, "mode": mode,
+            "backend": backend_info,
             "succeeded": sum(e["success"] for e in episodes),
             "mean_progress": round(sum(e["progress"] for e in episodes) / len(episodes), 3),
             "episodes": episodes,
@@ -601,7 +708,7 @@ def run_live(manifest: dict, task: dict, policy: str, seeds: list[int], out_dir:
         (out_dir / "report.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "run": out_dir.name,
                  **{k: summary[k] for k in ("rig", "task", "split", "app_digest", "note", "succeeded", "mean_progress")},
-                 "mode": "live", "episodes": len(episodes),
+                 "mode": mode, "episodes": len(episodes),
                  "outcomes": {str(e["seed"]): e["outcome"] for e in episodes}}
         with (out_dir.parent / "ledger.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry) + "\n")
@@ -616,3 +723,8 @@ def run_live(manifest: dict, task: dict, policy: str, seeds: list[int], out_dir:
         return summary
     finally:
         session.close()
+
+
+def run_live(*args, **kwargs) -> dict:
+    """Kept for callers of the first release of `rah live`."""
+    return run_policy(*args, **kwargs)

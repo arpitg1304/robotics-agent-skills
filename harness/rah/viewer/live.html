@@ -166,6 +166,13 @@
           api.cameras.select(camera);
           api.cameras.captureSynthetic();
           frame.contentDocument.getElementById("syntheticDownload").click();
+          // A capture switches the studio's camera panel to its depth preview, which it then
+          // recolours pixel by pixel on every simulation step (about 18 ms a step). Switch back.
+          const output = frame.contentDocument.getElementById("cameraOutput");
+          if (output && output.value !== "rgb") {
+            output.value = "rgb";
+            output.dispatchEvent(new Event("change", { bubbles: true }));
+          }
         } finally {
           win.URL.createObjectURL = originalUrl;
           win.HTMLAnchorElement.prototype.click = originalClick;
@@ -221,7 +228,6 @@
               if (wait > 1) await sleep(wait);
             }
           }
-          if (!tick) await sleep(0);
           return { frames };
         },
         capture({ camera }) { return capture(camera); },

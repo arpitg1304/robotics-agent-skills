@@ -51,6 +51,9 @@ rah run    examples/camera_pick_place/policy.py --rig armature-panda-cameras --t
 rah live   examples/camera_pick_place/policy.py --rig armature-panda-cameras --task transfer-blocks
 rah verify examples/camera_pick_place/policy.py --rig armature-panda-cameras --task transfer-blocks
 
+# A three-block tower from the camera, written by a coding agent in three development runs
+rah run    examples/camera_stack/policy.py --rig armature-panda-cameras --task stack-blocks
+
 # A bench rig: the policy reads an object tracker; no browser needed
 rah run    examples/tracker_pick_place/policy.py --rig armature-panda-bench --task transfer-blocks
 ```

@@ -84,7 +84,9 @@ p.run(main)                                      # runs main, then keeps steppin
 ```
 
 The full API, the files a run writes and how to read them: `references/rah-policy-api.md`. A
-complete camera-based pick and place: `harness/examples/camera_pick_place/policy.py`.
+complete camera-based pick and place: `harness/examples/camera_pick_place/policy.py`. A
+stacking policy an agent wrote, with a survey for a clear view, a measured grip and retries:
+`harness/examples/camera_stack/policy.py`.
 
 On camera rigs there is no object tracker. The camera gives pixels grouped into anonymous
 segments; nothing tells the program which segment is which object or where it is. That is

@@ -26,6 +26,8 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
   bench rigs policies read the tracker and need no browser. Reference policies for both are in
   `harness/examples/`. Batch runs take about 1 s an episode with a tracker and 5 s with
   cameras.
+- `harness/examples/camera_stack/`: a policy a coding agent wrote for the Panda camera rig's
+  `stack-blocks` task in three development runs (10/10 on held-out seeds, about 600 steps).
 - `rah export`: write an episode of a live run as a static replay page. A GitHub Pages site in
   `docs/` hosts a landing page and two replays.
 - `code-as-policy` plugin: ten skills for writing robot behaviour as an executable program of

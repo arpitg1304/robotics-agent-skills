@@ -154,6 +154,36 @@ def cmd_run(args) -> int:
     return 0 if summary["succeeded"] == len(seeds) else 1
 
 
+def cmd_live(args) -> int:
+    from .live.session import run_live
+
+    manifest, task = load_rig(args.rig), load_task(args.task)
+    seeds = args.seeds or task.get("seeds", {}).get(args.split)
+    if not seeds:
+        print(f"error: task '{task['name']}' has no {args.split} seeds; pass --seeds.", file=sys.stderr)
+        return 2
+    stamp = f"{time.strftime('%Y%m%d-%H%M%S')}-{task['name']}-{args.split}-live"
+    out_dir = Path(args.out) if args.out else Path("runs") / stamp
+    summary = run_live(
+        manifest, task, args.policy, seeds, out_dir, headless=args.headless, speed=args.speed,
+        step_mode=args.step, timeout_s=args.timeout, split=args.split, note=args.note,
+        keep_open=not args.close, record=Path(args.record) if args.record else None,
+        frames=6 if args.frames else 0,
+    )
+    print(format_summary(summary))
+    print(f"report: {out_dir / 'report.json'}")
+    return 0 if summary["succeeded"] == len(seeds) else 1
+
+
+def cmd_export(args) -> int:
+    from .export import export
+
+    page = export(Path(args.run), Path(args.out), args.seed, args.title)
+    print(f"Replay page: {page}")
+    print("Open it through a web server, e.g. `python3 -m http.server --directory " + str(Path(args.out)) + "`.")
+    return 0
+
+
 def cmd_replay(args) -> int:
     serve(Path(args.run), args.seed, args.armature, args.port, not args.no_open)
     return 0
@@ -207,6 +237,33 @@ def main(argv: list[str] | None = None) -> int:
         if name == "run":
             runner.add_argument("--seeds", type=int, nargs="+", help="Override the task's dev seeds.")
         runner.set_defaults(handler=cmd_run, split=split, seeds=None)
+
+    live = commands.add_parser(
+        "live", help="Run a policy program online against the ARMATURE studio, step by step in a live page.")
+    live.add_argument("policy", help="Python program using rah.policy (named steps, primitives).")
+    live.add_argument("--rig", required=True, help="Rig file or built-in name; camera rigs end in -cameras.")
+    live.add_argument("--task", required=True)
+    live.add_argument("--split", choices=["dev", "held_out"], default="dev", help="Which task seeds to run.")
+    live.add_argument("--seeds", type=int, nargs="+", help="Override the seeds.")
+    live.add_argument("--headless", action="store_true", help="No window: for batch runs and CI.")
+    live.add_argument("--speed", type=float, default=1.0, help="Playback speed in the page; 0 = as fast as possible.")
+    live.add_argument("--step", action="store_true", help="Start paused: advance one policy step at a time from the page.")
+    live.add_argument("--timeout", type=float, default=300, help="Wall-clock seconds per episode; 0 disables.")
+    live.add_argument("--note", default="", help="What this attempt changes; recorded in the ledger.")
+    live.add_argument("--out", help="Output directory (default: runs/<timestamp>-<task>-<split>-live).")
+    live.add_argument("--close", action="store_true", help="Close the window when the run ends.")
+    live.add_argument("--record", metavar="DIR", help="Save screenshots of the live page to DIR (numbered PNGs).")
+    live.add_argument("--frames", action="store_true",
+                      help="Also save frames of the 3D scene, so `rah export` can make a replay page that animates.")
+    live.set_defaults(handler=cmd_live)
+
+    exporter = commands.add_parser(
+        "export", help="Write one episode of a `rah live` run as a static replay page (plain files, no simulator).")
+    exporter.add_argument("run", help="Run directory of a `rah live` run.")
+    exporter.add_argument("--out", required=True, help="Directory to write the page to.")
+    exporter.add_argument("--seed", type=int, help="Default: the first failed episode, else the first.")
+    exporter.add_argument("--title", help="Page title (default: rig, task and seed).")
+    exporter.set_defaults(handler=cmd_export)
 
     replay = commands.add_parser("replay", help="Watch a recorded episode in the ARMATURE studio.")
     replay.add_argument("run", help="Run directory, e.g. runs/<timestamp>-<task>-dev.")

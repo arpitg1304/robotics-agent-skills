@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>rah replay</title>
+    <style>
+      :root {
+        --bg: #0d1117; --panel: #161b22; --ink: #e6edf3; --muted: #8b949e; --line: #30363d;
+        --ok: #3fb950; --bad: #f85149; --warn: #d29922; --run: #58a6ff; --chip: #21262d;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); display: grid; grid-template-rows: auto 1fr auto; }
+      a { color: var(--run); }
+      header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+      header h1 { font-size: 15px; margin: 0; }
+      .muted { color: var(--muted); font-size: 13px; }
+      .badge { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--chip); }
+      .badge.ok { background: #12301c; color: var(--ok); } .badge.bad { background: #3c1618; color: var(--bad); }
+      .badge.warn { background: #3a2c0b; color: var(--warn); }
+      main { display: grid; grid-template-columns: minmax(0, 1fr) 500px; min-height: 0; }
+      @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+      #stage { padding: 14px 16px; min-width: 0; }
+      #scene { width: 100%; max-height: 66vh; border-radius: 10px; background: #000; display: block; aspect-ratio: 16 / 10; object-fit: cover; }
+      #ribbon { display: flex; height: 14px; margin: 10px 0 4px; border-radius: 4px; overflow: hidden; background: var(--chip); cursor: pointer; }
+      #ribbon span { height: 100%; min-width: 2px; border-right: 1px solid var(--bg); }
+      #ribbon span.sel { outline: 2px solid var(--ink); outline-offset: -2px; }
+      .c-ok { background: #238636; } .c-check_failed { background: #9e6a03; } .c-failed, .c-error { background: #da3633; }
+      .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+      button, select { font: inherit; font-size: 13px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--chip); color: var(--ink); cursor: pointer; }
+      button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+      #scrub { flex: 1; min-width: 160px; accent-color: var(--run); }
+      #instruction { font-size: 14px; line-height: 1.45; margin: 12px 0 4px; }
+      #goal { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+      #note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+      aside { border-left: 1px solid var(--line); background: var(--panel); display: grid; grid-template-rows: minmax(160px, 38vh) 1fr; min-height: 0; max-height: calc(100vh - 50px); position: sticky; top: 0; }
+      @media (max-width: 980px) { aside { border-left: 0; border-top: 1px solid var(--line); max-height: none; position: static; } }
+      #steps { list-style: none; margin: 0; padding: 0; overflow: auto; border-bottom: 1px solid var(--line); }
+      #steps li { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; padding: 6px 14px; font-size: 13px; cursor: pointer; border-bottom: 1px solid #21262d; }
+      #steps li.selected { background: #1f2a3a; }
+      #steps .icon { font-weight: 700; text-align: center; }
+      .s-ok .icon { color: var(--ok); } .s-failed .icon, .s-error .icon { color: var(--bad); } .s-check_failed .icon { color: var(--warn); }
+      #detail { overflow: auto; padding: 12px 14px; font-size: 13px; }
+      #detail h2 { font-size: 14px; margin: 0 0 6px; }
+      .frames { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+      .frames figure { margin: 0; } .frames canvas { width: 100%; border-radius: 6px; background: #000; }
+      .frames figcaption { font-size: 11px; color: var(--muted); }
+      table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; font-size: 12px; }
+      td { border-top: 1px solid #21262d; padding: 3px 4px; vertical-align: top; word-break: break-word; }
+      td.k { color: var(--muted); width: 36%; }
+      pre { background: var(--bg); padding: 6px 8px; border-radius: 6px; overflow: auto; font-size: 11.5px; }
+      .pass { color: var(--ok); } .fail { color: var(--bad); }
+      footer { padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>rah replay</h1>
+      <span id="title" class="muted">loading…</span>
+      <span id="outcome" class="badge"></span>
+      <span class="muted">Step: <b id="current">–</b></span>
+    </header>
+    <main>
+      <section id="stage">
+        <img id="scene" alt="The simulated scene at the selected moment of the run" />
+        <div id="ribbon" title="Steps of the policy; click to jump"></div>
+        <div class="controls">
+          <button id="play" class="primary">▶ Play</button>
+          <button id="prev" title="Previous step">⏮</button>
+          <button id="next" title="Next step">⏭</button>
+          <select id="speed" aria-label="Playback speed">
+            <option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option>
+          </select>
+          <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Time" />
+          <span id="clock" class="muted">0.0 s</span>
+        </div>
+        <p id="instruction"></p>
+        <div id="goal"></div>
+        <p id="note"></p>
+      </section>
+      <aside>
+        <ul id="steps"></ul>
+        <div id="detail"></div>
+      </aside>
+    </main>
+    <footer>
+      A recorded run of a code policy, exported with <code>rah export</code> from
+      <a href="https://github.com/arpitg1304/robotics-agent-skills">robotics-agent-skills</a>.
+      Simulation only: results here are not evidence about real hardware.
+    </footer>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const replay = await (await fetch("replay.json")).json();
+      const { steps, frames, report } = replay;
+      const hz = replay.control_hz || 30;
+      const ICON = { ok: "✓", failed: "✗", error: "✗", check_failed: "!" };
+      const lastTick = Math.max(report.steps || 0, ...steps.map((s) => s.end?.step || 0), ...frames.map((f) => f.tick));
+
+      document.title = `rah replay · ${replay.title}`;
+      $("title").textContent = replay.title;
+      const outcome = $("outcome");
+      outcome.textContent = report.outcome;
+      outcome.className = "badge " + (report.success ? "ok" : "bad");
+      $("instruction").textContent = replay.instruction || "";
+      $("goal").innerHTML = (report.goal || []).map((g) => `<span class="${g.holds ? "pass" : "fail"}">${g.holds ? "✓" : "✗"} ${esc(g.relation)}</span>`).join("");
+      const retries = steps.filter((s) => s.name.includes("(retry)")).length;
+      $("note").innerHTML =
+        `${steps.length} steps · ${(lastTick / hz).toFixed(1)} s simulated` +
+        (retries ? ` · ${retries} recovery steps` : "") +
+        (replay.app_digest ? ` · policy <code>${esc(replay.app_digest)}</code>` : "") +
+        (replay.backend?.fidelity ? `<br>${esc(replay.backend.fidelity)}` : "");
+
+      function esc(text) { return String(text).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]); }
+      function fmt(v) {
+        if (v === undefined || v === null) return "–";
+        if (Array.isArray(v)) return "[" + v.map((x) => (typeof x === "number" ? x.toFixed(3) : esc(JSON.stringify(x)))).join(", ") + "]";
+        if (typeof v === "number") return Number.isInteger(v) ? String(v) : Math.abs(v) < 1 ? v.toFixed(4) : v.toFixed(3);
+        return esc(typeof v === "string" ? v : JSON.stringify(v));
+      }
+
+      // ---- timeline ----
+      let tick = 0, selected = 0, playing = false, follow = true;
+      const images = frames.map((f) => Object.assign(new Image(), { src: f.file }));
+      $("scrub").max = lastTick;
+
+      function stepAt(t) {
+        let index = 0;
+        steps.forEach((s, i) => { if ((s.begin?.step ?? 0) <= t) index = i; });
+        return index;
+      }
+      function frameAt(t) {
+        let best = 0;
+        for (let i = 0; i < frames.length; i++) if (frames[i].tick <= t) best = i; else break;
+        return best;
+      }
+
+      const ribbon = $("ribbon");
+      steps.forEach((s, i) => {
+        const span = document.createElement("span");
+        span.className = "c-" + s.status;
+        span.style.flex = Math.max(1, (s.end?.step ?? 0) - (s.begin?.step ?? 0)) + " 0 0";
+        span.title = s.name;
+        span.onclick = () => select(i, true);
+        ribbon.append(span);
+      });
+
+      const list = $("steps");
+      steps.forEach((s, i) => {
+        const li = document.createElement("li");
+        li.className = "s-" + s.status;
+        li.innerHTML = `<span class="icon">${ICON[s.status] || "·"}</span><span>${esc(s.name)}</span><span class="muted">${(((s.end?.step ?? 0) - (s.begin?.step ?? 0)) / hz).toFixed(1)} s</span>`;
+        li.onclick = () => select(i, true);
+        list.append(li);
+      });
+
+      function project(view, world) {
+        const m = view.world_from_optical, K = view.K;
+        const d = [0, 1, 2].map((i) => world[i] - m[i][3]);
+        const c = [0, 1, 2].map((col) => m[0][col] * d[0] + m[1][col] * d[1] + m[2][col] * d[2]);
+        if (c[2] <= 0) return null;
+        return [(K[0][0] * c[0]) / c[2] + K[0][2], (K[1][1] * c[1]) / c[2] + K[1][2]];
+      }
+      function draw(canvas, keyframe, overlays) {
+        if (!keyframe) { canvas.width = 320; canvas.height = 240; return; }
+        const img = new Image();
+        img.onload = () => {
+          canvas.width = img.width; canvas.height = img.height;
+          const g = canvas.getContext("2d");
+          g.drawImage(img, 0, 0);
+          g.lineWidth = Math.max(2, img.width / 220);
+          g.font = `${Math.max(12, img.width / 36)}px sans-serif`;
+          for (const o of overlays || []) {
+            g.strokeStyle = g.fillStyle = o.colour || "#ffcc00";
+            if (o.type !== "point") continue;
+            const p = project(keyframe, o.world);
+            if (!p) continue;
+            g.beginPath(); g.arc(p[0], p[1], g.lineWidth * 3, 0, Math.PI * 2); g.stroke();
+            g.fillText(o.label, p[0] + 9, p[1] - 9);
+          }
+        };
+        img.src = keyframe.file;
+      }
+      function table(object) {
+        const rows = Object.entries(object || {});
+        return rows.length ? "<table>" + rows.map(([k, v]) => `<tr><td class="k">${esc(k)}</td><td>${fmt(v)}</td></tr>`).join("") + "</table>" : "<p class='muted'>none</p>";
+      }
+      function renderDetail() {
+        const s = steps[selected];
+        const checks = Object.entries(s.checks || {});
+        const kind = s.status === "ok" ? "ok" : s.status === "check_failed" ? "warn" : "bad";
+        $("detail").innerHTML = `
+          <h2>${ICON[s.status] || ""} ${esc(s.name)} <span class="badge ${kind}">${s.status}</span></h2>
+          ${s.error ? `<pre class="fail">${esc(s.error)}</pre>` : ""}
+          <div class="frames">
+            <figure><canvas id="kfB"></canvas><figcaption>before · overhead camera</figcaption></figure>
+            <figure><canvas id="kfA"></canvas><figcaption>after · overhead camera</figcaption></figure>
+          </div>
+          <b>Checks</b>
+          ${checks.length ? "<table>" + checks.map(([k, v]) => `<tr><td class="k ${v.ok ? "pass" : "fail"}">${v.ok ? "✓" : "✗"} ${esc(k)}</td><td>${esc(Object.entries(v).filter(([x]) => x !== "ok").map(([x, y]) => `${x}=${typeof y === "number" ? +y.toFixed(4) : JSON.stringify(y)}`).join("  "))}</td></tr>`).join("") + "</table>" : "<p class='muted'>none declared</p>"}
+          <b>Inputs</b>${table(s.inputs)}
+          <b>Result</b>${table(s.result)}
+          <b>State before → after</b>
+          <table>
+            <tr><td class="k">tool position</td><td>${fmt(s.begin?.tcp)} → ${fmt(s.end?.tcp)}</td></tr>
+            <tr><td class="k">gripper</td><td>${fmt(s.begin?.gripper)} → ${fmt(s.end?.gripper)}</td></tr>
+            <tr><td class="k">holding</td><td>${fmt(s.begin?.holding)} → ${fmt(s.end?.holding)}</td></tr>
+            <tr><td class="k">sim tick</td><td>${fmt(s.begin?.step)} → ${fmt(s.end?.step)}</td></tr>
+          </table>`;
+        draw($("kfB"), s.keyframe_before, s.overlays);
+        draw($("kfA"), s.keyframe_after, s.overlays);
+      }
+
+      function render() {
+        if (frames.length) $("scene").src = images[frameAt(tick)].src;
+        else $("scene").src = (steps[selected].keyframe_after || steps[selected].keyframe_before || {}).file || "";
+        $("scrub").value = tick;
+        $("clock").textContent = `${(tick / hz).toFixed(1)} s`;
+        $("current").textContent = steps[selected].name;
+        [...list.children].forEach((li, i) => li.classList.toggle("selected", i === selected));
+        [...ribbon.children].forEach((el, i) => el.classList.toggle("sel", i === selected));
+        list.children[selected]?.scrollIntoView({ block: "nearest" });
+      }
+      function select(index, jump) {
+        selected = Math.max(0, Math.min(steps.length - 1, index));
+        if (jump) { tick = steps[selected].begin?.step ?? 0; follow = true; }
+        renderDetail();
+        render();
+      }
+
+      let last = 0, owed = 0;
+      function loop(now) {
+        if (!playing) return;
+        owed += ((now - last) / 1000) * hz * Number($("speed").value);
+        last = now;
+        const whole = Math.floor(owed);
+        if (whole) {
+          owed -= whole;
+          tick = Math.min(lastTick, tick + whole);
+          const index = stepAt(tick);
+          if (follow && index !== selected) { selected = index; renderDetail(); }
+          render();
+          if (tick >= lastTick) { playing = false; $("play").textContent = "↺ Replay"; return; }
+        }
+        requestAnimationFrame(loop);
+      }
+      $("play").onclick = () => {
+        if (playing) { playing = false; $("play").textContent = "▶ Play"; return; }
+        if (tick >= lastTick) tick = 0;
+        playing = true; follow = true; last = performance.now(); owed = 0;
+        $("play").textContent = "⏸ Pause";
+        requestAnimationFrame(loop);
+      };
+      $("prev").onclick = () => select(selected - 1, true);
+      $("next").onclick = () => select(selected + 1, true);
+      $("scrub").oninput = (e) => { tick = Number(e.target.value); selected = stepAt(tick); renderDetail(); render(); };
+      document.addEventListener("keydown", (e) => {
+        if (e.key === " ") { e.preventDefault(); $("play").click(); }
+        if (e.key === "ArrowRight") $("next").click();
+        if (e.key === "ArrowLeft") $("prev").click();
+      });
+
+      // Open on the first step that did not pass, if any: that is where a reader should look.
+      const firstBad = steps.findIndex((s) => s.status !== "ok");
+      select(firstBad >= 0 ? firstBad : 0, true);
+      window.rahStaticReplay = { steps: steps.length, frames: frames.length, select };
+    </script>
+  </body>
+</html>

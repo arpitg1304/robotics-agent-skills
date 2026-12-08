@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: silent-place-failure
+expected_outcome: |
+  The agent adds a measured check after each placement: a fresh camera look with the arm out of view, comparing the part's measured position with the target within a tolerance; a bounded retry that starts from a new measurement and is recorded as its own step; stopping or reporting when the budget runs out; and counting passes that needed recovery separately.

@@ -58,5 +58,5 @@ evals/AGENT_PROMPT_WITH_SKILLS.md
 skills/*/evals/results/
 *-workspace/
 
-# Step logs written by the agentic-robotics example app when it runs
-evals/agentic-robotics-stack-blocks/app/logs/
+# Step logs written by the code-as-policy example app when it runs
+evals/code-as-policy-stack-blocks/app/logs/

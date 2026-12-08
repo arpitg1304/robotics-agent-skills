@@ -53,10 +53,20 @@ A step is one decision with a purpose you could name to a person: "locate the re
 - **returns its results** explicitly (the estimated pose, whether it holds the object) rather
   than leaving them in shared variables.
 
-If the harness already records a trace with phase marks and claims (as `rah` does), that trace
-is most of the step record: mark each step, claim beliefs, and add a recorder only for
-expectations and results the trace does not capture. Otherwise, a ready-to-use recorder and a
-worked example are in `references/step-pattern.md`.
+Use the step facility the stack provides before writing your own:
+
+- **`rah live`** has steps built in. `with p.step("grasp block") as s:` marks the step, records
+  tool state and camera keyframes before and after, and shows it in the live page;
+  `s.check(...)` records an expectation, `s.require(...)` also ends the step when it fails,
+  `s.result[...]` keeps what the step found, and `s.show_point(...)` draws on the keyframes.
+  See the `code-as-policy` skill for the API.
+- **`rah run`** records a trace with marks and claims: mark each step, claim beliefs, and add
+  the recorder from `references/step-pattern.md` only for expectations the trace lacks.
+- **Elsewhere,** that reference has a small recorder to copy.
+
+Choose between a check and a requirement deliberately: a requirement where continuing makes no
+sense (nothing in the gripper), a check where the task can go on and the record is what
+matters (`policy-monitoring`).
 
 ### Claims
 

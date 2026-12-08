@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: close-gripper-fully
+expected_outcome: |
+  The agent treats grip as a measured setting: close in small increments until contact, then a small measured amount further, record the opening at contact, let the grip settle, lift slowly at first, verify the grasp after lifting, and measure in-hand drift against grip amount and speed rather than guessing; on hardware prefer a force or current limit.

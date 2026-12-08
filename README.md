@@ -2,120 +2,174 @@
 
 # 🤖 Robotics Agent Skills
 
-**Production-grade robotics knowledge for AI coding agents,<br>and a harness that lets an agent build robot software and prove it works.**
+**Skills that make AI coding agents good at robotics,<br>and a harness where they write robot programs you can watch run, step by step.**
 
 [![validate](https://github.com/arpitg1304/robotics-agent-skills/actions/workflows/validate.yml/badge.svg)](https://github.com/arpitg1304/robotics-agent-skills/actions/workflows/validate.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-![Skills](https://img.shields.io/badge/skills-24-green)
+![Skills](https://img.shields.io/badge/skills-27-green)
 ![ROS](https://img.shields.io/badge/ROS1%20%2B%20ROS2-supported-orange)
 ![Agent Format](https://img.shields.io/badge/format-SKILL.md-purple)
 
-[Agentic robotics](#-agentic-robotics) · [Skills](#-skills) · [Agent harness](#-agent-harness-experimental) · [Evidence](#-evidence-same-prompt-with-and-without-skills) · [Using skills with your agent](#-using-skills-with-your-agent) · [Contributing](CONTRIBUTING.md)
+[Code as policy](#-code-as-policy) · [Try it](#try-it) · [Knowledge skills](#-robotics-knowledge-skills) · [Install](#-install-the-skills) · [Site and replays](https://arpitg1304.github.io/robotics-agent-skills/) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
 ---
 
-General-purpose coding agents know ROS syntax, but they miss the robotics details that
-matter in production: QoS compatibility, deterministic startup, bounded callbacks, sensor
-health checks, safe shutdown, testability. And even with the right knowledge, an agent
-cannot tell whether its robot code actually works. This repository addresses both.
+This repository has two parts:
 
-| | 📚 Skills | 🔁 Agent harness |
-| --- | --- | --- |
-| **What** | 24 `SKILL.md` files an agent loads as context: ROS1/ROS2, perception, testing, bringup, Docker, security, robot learning, simulation, and the method for agentic work on robots | `rah`: a closed loop where the agent probes a rig, writes the app, runs it in simulation and iterates until it passes seeds it never tuned against |
-| **Status** | Stable | Experimental |
-| **Start** | [Install](#install) as a Claude Code plugin, with `npx skills`, or with `install.sh` | [Try it](#try-it) with `pip install ./harness` |
+- **[Code as policy](#-code-as-policy):** an agent writes a robot's behaviour as a program, runs
+  it in simulation, and repairs it from recorded evidence. Ten skills teach the method, and the
+  `rah` harness runs the programs, scores them and shows every step. *Experimental.*
+- **[Robotics knowledge skills](#-robotics-knowledge-skills):** 17 `SKILL.md` files covering
+  ROS 1 and ROS 2, perception, testing, deployment, security, robot learning and simulation,
+  so the code an agent writes has correct QoS, lifecycle handling, tests and safe shutdown.
+  *Stable.*
 
-## 🧠 Agentic robotics
+Both install as Claude Code plugins or with any agent that reads `SKILL.md` files.
 
-**New:** skills that teach a coding agent *how to work* on a robot, not just what to know.
-What to do before anything moves, how to decide what success means, and how to repair and
-evaluate a program without fooling itself. They work on any harness: a simulator, ROS 2,
-LeRobot, an MCP server, or this repo's `rah`.
+## 🧠 Code as policy
 
-<table>
-<tr>
-<td width="50%"><img src="docs/assets/agentic-robotics/stack-blocks-seed109-success.gif" width="100%" alt="Held-out seed 109: the Panda picks three blocks and stacks them on the target in order; the report shows success."></td>
-<td width="50%"><img src="docs/assets/agentic-robotics/stack-blocks-seed108-slipped.gif" width="100%" alt="Held-out seed 108: the third block lands on the stack, then slides off when the gripper opens; the report shows slipped."></td>
-</tr>
-<tr>
-<td>Held-out seed 109: success.</td>
-<td>Held-out seed 108: the one failure, predicted by the agent.</td>
-</tr>
-</table>
+The agent is the engineer, not the controller. It writes a program that finds objects with a
+camera, moves the arm through checked motion commands, and verifies each step by looking again.
+The program runs on its own, with no model in the loop. Afterwards the agent reads what each
+step recorded and edits the code.
 
-An example run in ARMATURE with an early version of these skills: the agent wrote a task
-contract, checked its sensor integration with belief claims before writing task code, and
-built a program for a simulated Franka Panda that stacks three blocks. It scored 9/10 on
-held-out seeds, and its one failure (right) was a near-miss it had already diagnosed from its
-own step records before running the held-out seeds.
+<p align="center">
+  <img src="docs/assets/code-as-policy/live-page.gif" width="880" alt="The rah live page: a simulated Franka Panda moves three blocks to their targets while the step list on the right advances through locate, approach, grasp, lift, carry, lower, release and verify, each with its checks and camera keyframes.">
+</p>
 
-```text
-/plugin install agentic-robotics --marketplace arpitg1304/robotics-agent-skills
-```
+Recorded runs, as pages you can scrub through and inspect step by step:
 
-| Skill | Covers |
-| --- | --- |
-| [agentic-robotics](skills/agentic-robotics/SKILL.md) | Entry point: which method skill fits each phase of robot work |
-| [physical-safety-protocol](skills/physical-safety-protocol/SKILL.md) | Consent per motion, previews with numbers, small first motions, stop first, levels of autonomy |
-| [rig-onboarding](skills/rig-onboarding/SKILL.md) | Brief vs discovery, camera roles from images, one approved motion check, a versioned rig record |
-| [task-contracts](skills/task-contracts/SKILL.md) | Goal relations, independent verifiers, unknown outcomes, development and held-out trials |
-| [step-structured-programs](skills/step-structured-programs/SKILL.md) | Named steps that record state and expectations, claims, convergence instead of fixed waits |
-| [failure-repair](skills/failure-repair/SKILL.md) | Earliest failing step, object-frame geometry, perception vs motion, one change at a time |
-| [trial-evaluation](skills/trial-evaluation/SKILL.md) | Trial budgets, Wilson intervals, paired comparisons, honest result reports (with a stats script) |
+- ▶️ **[Franka Panda, camera pick and place](https://arpitg1304.github.io/robotics-agent-skills/replays/panda-transfer-blocks/)**: 28 steps, all checks passing.
+- ▶️ **[SO-101, the same policy untuned](https://arpitg1304.github.io/robotics-agent-skills/replays/so101-transfer-blocks-untuned/)**: a failure, opened on the first check that did not hold.
 
-This is an illustration of the method, not evidence that the skills improve results: it is one
-run of one agent on one task, in simulation. Whether the suite makes agents measurably better
-than the `rah` harness skill alone is still being evaluated. The run's contract, notes, program
-and reports are in [evals/agentic-robotics-stack-blocks](evals/agentic-robotics-stack-blocks/),
-with a command to reproduce it.
+### How it works
 
-## 📚 Skills
+1. **The agent reads the task:** the instruction, the goal (such as `at(object_0, target_0)`),
+   each part's size and colour, and the devices on the rig. Not the object positions.
+2. **It writes a policy:** a Python program of named steps such as locate, grasp, carry and
+   verify. Each step says what it expects and checks it.
+3. **The policy runs on its own** against the simulator. It takes camera images, works out where
+   the objects are, sends motion commands, and checks its own results.
+4. **The harness records every step** (inputs, results, checks, tool state, camera keyframes)
+   and scores the run against ground truth the policy never sees.
+5. **The agent reads the records,** starting at the first step that failed, and changes one
+   thing.
+6. **When the dev seeds pass,** the policy is frozen and run once on held-out seeds.
 
-Each skill is a directory with a `SKILL.md` (YAML frontmatter plus guidance, examples and
-anti-patterns). Newer skills keep the main file short and put depth in `references/` files
-the agent loads only when it needs them.
+You watch it live in a browser page, pause it, or advance one step at a time. The agent works
+from the recorded numbers and text.
 
-### Install
+<p align="center">
+  <img src="docs/assets/harness-loop.svg" alt="The loop: probe the rig, write policy.py, run it on dev seeds with rah live, read steps.jsonl and fix one thing at a time, then verify on held-out seeds. The policy sees only devices: arm, gripper and camera. An evaluator on simulator ground truth reports goal relations, stage progress, belief checks and safety to the developer." width="900">
+</p>
 
-**Claude Code plugin.** Each group of skills below is one plugin. Add the marketplace once,
-then install the plugins you want:
+### Try it
 
-```text
-/plugin marketplace add arpitg1304/robotics-agent-skills
-/plugin install ros@robotics-agent-skills
-```
-
-Or install in one step (Claude Code 2.1.275+):
-
-```text
-/plugin install robotics-foundations --marketplace arpitg1304/robotics-agent-skills
-/plugin install ros                  --marketplace arpitg1304/robotics-agent-skills
-/plugin install robot-perception     --marketplace arpitg1304/robotics-agent-skills
-/plugin install robot-deployment     --marketplace arpitg1304/robotics-agent-skills
-/plugin install robot-learning       --marketplace arpitg1304/robotics-agent-skills
-/plugin install robot-simulation     --marketplace arpitg1304/robotics-agent-skills
-/plugin install agentic-robotics     --marketplace arpitg1304/robotics-agent-skills
-```
-
-**Any agent, with the [skills CLI](https://github.com/vercel-labs/skills).** It installs
-into Claude Code, Cursor, Codex, Copilot and other agents:
-
-```bash
-npx skills add arpitg1304/robotics-agent-skills                                  # choose interactively
-npx skills add arpitg1304/robotics-agent-skills --skill ros2 --skill robotics-testing
-```
-
-**From a clone**, with `install.sh`:
+Needs Python 3.10+, git, Node.js 22+ and Chrome. The simulator is
+[ARMATURE](https://github.com/arpitg1304/armature); `rah setup` fetches and builds it.
 
 ```bash
 git clone https://github.com/arpitg1304/robotics-agent-skills.git
 cd robotics-agent-skills
-./install.sh --list                                            # every available skill
-./install.sh --target ../my_robot/.claude/skills               # the ROS2 application bundle
-./install.sh --target ../my_robot/.claude/skills --skills all  # everything
+python3 -m venv .venv && source .venv/bin/activate
+pip install ./harness
+rah setup armature && rah doctor
+
+# Watch the reference camera policy run, step by step
+rah live --rig armature-panda-cameras --task transfer-blocks harness/examples/camera_pick_place/policy.py
+
+rah live ... --step policy.py                         # start paused; advance one step at a time
+rah live ... --headless --speed 0 --close policy.py   # batch run on the dev seeds, no window
+rah live ... --split held_out --headless --speed 0 --close policy.py     # the acceptance run
+rah live ... --frames --headless --close policy.py && rah export runs/<run> --out my-replay
 ```
+
+To have your agent write a policy, install the skills and ask:
+
+```text
+/plugin install code-as-policy --marketplace arpitg1304/robotics-agent-skills
+
+"Write a policy for the transfer-blocks task on armature-panda-cameras and get it passing.
+Use the code-as-policy skill."
+```
+
+### The skills
+
+| Stage | Skill | Covers |
+| --- | --- | --- |
+| Start here | [code-as-policy](skills/code-as-policy/SKILL.md) | The loop, which skill fits each stage, and the `rah live` policy API |
+| Before code | [task-contracts](skills/task-contracts/SKILL.md) | Goal relations, independent verifiers, unknown outcomes, development and held-out trials |
+| Perceive | [policy-perception](skills/policy-perception/SKILL.md) | Segments and depth into object positions: identify by hue, back-project, estimate from the top face, "not found" as a result |
+| Move | [policy-motion](skills/policy-motion/SKILL.md) | Pose-target primitives that report, grasp as a measured setting, placing the part not the tool, carrying a held object |
+| Structure | [step-structured-programs](skills/step-structured-programs/SKILL.md) | Named steps that record inputs, results and checks; drivers that read from descriptors |
+| Watch | [policy-monitoring](skills/policy-monitoring/SKILL.md) | A measured check per step, verifying by looking again, bounded recovery, reading a run step by step |
+| Repair | [failure-repair](skills/failure-repair/SKILL.md) | Earliest failing step, object-frame geometry, perception vs motion, one change at a time |
+| Evaluate | [trial-evaluation](skills/trial-evaluation/SKILL.md) | Trial budgets, Wilson intervals, paired comparisons, honest reports (with a stats script) |
+| Real hardware | [physical-safety-protocol](skills/physical-safety-protocol/SKILL.md) | Consent per motion, previews with numbers, small first motions, stop first |
+| Real hardware | [rig-onboarding](skills/rig-onboarding/SKILL.md) | Brief vs discovery, camera roles from images, one approved motion check, a versioned rig record |
+
+### The harness: `rah`
+
+`rah` is what makes the loop checkable. It is experimental.
+
+- **Devices, not simulator state.** A policy gets an arm with controller IK, a gripper with
+  contact sensing, and a camera (RGB, depth, and segments with no labels). It has to work out
+  which object is which and where it is.
+- **An evaluator the policy cannot see.** Success is a set of goal relations judged on
+  simulator ground truth, with the gripper open and the parts at rest. Reports also score the
+  policy's stated beliefs against the truth, which separates perception bugs from motion bugs.
+- **Honest iteration.** Separate dev and held-out seeds, and a ledger that ties every result to
+  a hash of the code that produced it.
+- **Evidence per step.** Every step's inputs, results, checks, tool state and keyframes are
+  recorded, shown live, and exportable as a replay page.
+
+There are two ways to run a program:
+
+| | `rah live` | `rah run` / `rah verify` |
+| --- | --- | --- |
+| Program | A policy of named steps (`rah.policy`), run as its own process | An app function `run(rig)`, run inside the harness |
+| Perception | RGB-D cameras on the `*-cameras` rigs | An object tracker on the `*-bench` rigs |
+| You see | A live page, step by step; replay pages | A report; `rah replay` afterwards |
+| Speed | About 45 s per episode | About 1 s per episode |
+| Use it for | Writing and watching code policies | Fast batch runs and motion logic without perception |
+| Skill | [code-as-policy](skills/code-as-policy/SKILL.md) | [robot-app-harness](skills/robot-app-harness/SKILL.md) |
+
+Design, protocol and what is not built yet: [harness/README.md](harness/README.md).
+
+### Results so far
+
+Reference programs written by hand through the loop, each scored on 10 held-out seeds:
+
+| Program | Task | Franka Panda | SO-101 |
+| --- | --- | :---: | :---: |
+| Camera policy (`rah live`) | Move three blocks to their targets | ✅ 10/10 | not evaluated: fails untuned |
+| Tracker app (`rah run`) | Move three blocks to their targets | ✅ 10/10 | ✅ 10/10 |
+| Tracker app (`rah run`) | Same, in reverse order | ✅ 9/10 | ⚠️ 4/10 |
+| Tracker app (`rah run`) | Stack three blocks | ✅ 10/10 | ❌ 0/10 |
+
+- The camera policy estimates block positions within about 1 mm from RGB-D images. Run
+  unchanged on the SO-101 it fails at its first step, which the
+  [replay](https://arpitg1304.github.io/robotics-agent-skills/replays/so101-transfer-blocks-untuned/)
+  shows.
+- The tracker app's SO-101 failures are open problems, described in its
+  [LESSONS.md](harness/examples/pick_place/LESSONS.md).
+- An earlier run by an agent, with its notes and program, is in
+  [evals/code-as-policy-stack-blocks](evals/code-as-policy-stack-blocks/).
+
+These numbers show that the runtime and these programs work in simulation. ARMATURE uses
+kinematic servos, approximate collision and ideal cameras, so they are not evidence about real
+hardware. Whether the skills make agents measurably better than the harness skill alone is
+still being evaluated.
+
+## 📚 Robotics knowledge skills
+
+General-purpose coding agents know ROS syntax, but they miss the details that matter in
+production: QoS compatibility, deterministic startup, bounded callbacks, sensor health checks,
+safe shutdown, testability. These skills supply them. Each is a directory with a `SKILL.md`
+(guidance, examples and anti-patterns); newer ones keep the main file short and put depth in
+`references/` files the agent loads only when needed.
 
 **Foundations** · plugin `robotics-foundations`
 
@@ -164,9 +218,6 @@ cd robotics-agent-skills
 | [isaac-sim](skills/isaac-sim/SKILL.md) | NVIDIA Isaac Sim and Isaac Lab: USD assets, URDF import, environments, tiled cameras, Mimic |
 | [robot-app-harness](skills/robot-app-harness/SKILL.md) | The `rah` loop: probing rigs, device drivers, simulated runs, evaluator reports, held-out verification |
 
-**Agentic robotics** · plugin `agentic-robotics`: the method skills, described
-[above](#-agentic-robotics).
-
 ### Recommended bundles
 
 Skills that work well together for common projects. Pass them to `install.sh --skills` or
@@ -181,82 +232,9 @@ to `npx skills add ... --skill`.
 | ROS1 maintenance | `ros1` `robotics-software-principles` `robotics-testing` |
 | Robot learning on LeRobot hardware | `lerobot` `imitation-learning` `robot-data-quality` `robot-app-harness` |
 | RL in simulation | `robot-reinforcement-learning` `mujoco` or `isaac-sim` `robotics-testing` |
-| An agent developing on a robot | the `agentic-robotics` plugin, plus `robot-app-harness` for simulation or `lerobot` for SO-101 hardware |
+| Writing robot behaviour as code | the `code-as-policy` plugin, plus `robot-app-harness` for the harness or `lerobot` for SO-101 hardware |
 
-## 🔁 Agent harness (experimental)
-
-Knowledge makes an agent write better robot code. It does not tell the agent whether the
-code works. The harness closes that loop: pick a **rig** (a robot plus its sensors and
-actuators) and a **task**, and the agent probes the devices, writes drivers and task code,
-runs them in simulation, reads what failed, and iterates until the code passes seeds it has
-not tuned against.
-
-<p align="center">
-  <img src="docs/assets/harness-loop.svg" alt="The harness loop: probe the rig, write app.py, run on dev seeds, read the report and fix one thing at a time, then verify on held-out seeds. The app sees only a device bus; an evaluator on simulator ground truth reports goal relations, stage progress, belief checks and safety to the developer." width="900">
-</p>
-
-- **A device bus, not a simulator API.** The app gets an arm with controller IK, a gripper
-  with contact sensing, and an object tracker that reports in its own mounted frame, below
-  the control rate, with noise. Integrating the sensors is part of the job.
-- **An evaluator the app cannot see.** Success is a set of goal relations such as
-  `at(object_0,target_2)`. Reports give per-part stage progress, a timeline of which
-  relation broke during which phase, the app's beliefs checked against ground truth, and
-  safety-envelope violations.
-- **Honest iteration.** Separate dev and held-out seeds, and a ledger that ties every result
-  to a hash of the code that produced it.
-- **Replay.** `rah replay` re-simulates any episode in the ARMATURE studio next to its event
-  timeline.
-- **An agent procedure.** The [robot-app-harness](skills/robot-app-harness/SKILL.md) skill
-  teaches the agent the loop, and the [agentic-robotics](skills/agentic-robotics/SKILL.md)
-  skills teach the method behind it on any harness.
-
-### Try it
-
-Needs Python 3.10+, git and Node.js 22+. The simulator backend is
-[ARMATURE](https://github.com/arpitg1304/armature); `rah setup` fetches it for you.
-
-```bash
-git clone https://github.com/arpitg1304/robotics-agent-skills.git
-cd robotics-agent-skills
-python3 -m venv .venv && source .venv/bin/activate
-pip install ./harness
-
-rah setup armature        # clone the simulator and install its JS dependencies
-rah doctor                # check that the backend loads
-rah list                  # built-in rigs and tasks
-
-# Run the reference app: dev seeds to iterate on, held-out seeds to accept.
-rah run    --rig armature-panda-bench --task stack-blocks --app harness/examples/pick_place/app.py
-rah verify --rig armature-panda-bench --task stack-blocks --app harness/examples/pick_place/app.py
-rah replay runs/<run-directory>
-```
-
-To have your agent write the app, create a workspace and ask it to use the
-`robot-app-harness` skill:
-
-```bash
-rah init my_app --rig armature-panda-bench --task stack-blocks
-# then: "Make my_app/app.py solve the task. Use the robot-app-harness skill."
-```
-
-### First results
-
-A reference pick-and-place app, written through the loop, scored on 10 held-out seeds:
-
-| Task | Franka Panda | SO-101 |
-| --- | :---: | :---: |
-| Move three blocks to their targets | ✅ 10/10 | ✅ 10/10 |
-| Same, in reverse order | ✅ 9/10 | ⚠️ 4/10 |
-| Stack three blocks | ✅ 10/10 | ❌ 0/10 |
-
-The SO-101 failures are open problems, described in the app's
-[LESSONS.md](harness/examples/pick_place/LESSONS.md). ARMATURE moves the arm with kinematic
-servos and approximate collision, so these numbers show that the logic and sensor
-integration are sound, not that the code transfers to hardware.
-
-Design, backend protocol and what is not built yet: [harness/README.md](harness/README.md).
-
-## 📊 Evidence: same prompt, with and without skills
+### Evidence: a ROS 2 package with and without the skills
 
 The `evals/` directory runs the same ROS2 package prompt twice: once with no skills, once
 with the robotics skills loaded as context.
@@ -277,12 +255,52 @@ with the robotics skills loaded as context.
 > skills push toward, not as a benchmark. Caveats and the known build defects in both
 > artifacts are in the [full report](evals/EVAL_REPORT.md).
 
-## 🧩 Using skills with your agent
+## 📦 Install the skills
+
+**Claude Code plugin.** Each group of skills is one plugin. Add the marketplace once,
+then install the plugins you want:
+
+```text
+/plugin marketplace add arpitg1304/robotics-agent-skills
+/plugin install ros@robotics-agent-skills
+```
+
+Or install in one step (Claude Code 2.1.275+):
+
+```text
+/plugin install robotics-foundations --marketplace arpitg1304/robotics-agent-skills
+/plugin install ros                  --marketplace arpitg1304/robotics-agent-skills
+/plugin install robot-perception     --marketplace arpitg1304/robotics-agent-skills
+/plugin install robot-deployment     --marketplace arpitg1304/robotics-agent-skills
+/plugin install robot-learning       --marketplace arpitg1304/robotics-agent-skills
+/plugin install robot-simulation     --marketplace arpitg1304/robotics-agent-skills
+/plugin install code-as-policy       --marketplace arpitg1304/robotics-agent-skills
+```
+
+**Any agent, with the [skills CLI](https://github.com/vercel-labs/skills).** It installs
+into Claude Code, Cursor, Codex, Copilot and other agents:
+
+```bash
+npx skills add arpitg1304/robotics-agent-skills                                  # choose interactively
+npx skills add arpitg1304/robotics-agent-skills --skill ros2 --skill robotics-testing
+```
+
+**From a clone**, with `install.sh`:
+
+```bash
+git clone https://github.com/arpitg1304/robotics-agent-skills.git
+cd robotics-agent-skills
+./install.sh --list                                            # every available skill
+./install.sh --target ../my_robot/.claude/skills               # the ROS2 application bundle
+./install.sh --target ../my_robot/.claude/skills --skills all  # everything
+```
+
+**Where each agent looks for skills:**
 
 <details>
 <summary><b>Claude Code</b></summary>
 
-Install the plugins from this repository's marketplace (see [Install](#install)), or copy
+Install the plugins from this repository's marketplace (above), or copy
 skills into your project's `.claude/skills/` directory. Claude Code discovers each
 `SKILL.md` and triggers it from the YAML `description` field.
 
@@ -347,7 +365,13 @@ def load_skill(task_description: str) -> str:
 
 ## 🗺️ Roadmap
 
-Skills to add next:
+Code as policy:
+
+- One program format for both `rah live` and `rah run`.
+- Realistic sensing: sensor noise, real detectors and segmenters, a collision-aware planner.
+- Measuring what the skills add, with repeated agent runs on tasks they were not tuned on.
+
+Knowledge skills to add next:
 
 - `robot-navigation` — Nav2, SLAM, localization, costmaps, planners, recovery behaviors.
 - `robot-manipulation` — MoveIt2, grasp planning, planning scenes, TF, pick-and-place.
@@ -358,7 +382,8 @@ Skills to add next:
 - `robot-learning-deployment` — on-robot inference, latency budgets, async execution, model serving.
 - `multi-robot-systems` — namespaces, fleets, DDS partitions, task allocation.
 
-For the harness, see [what is not built yet](harness/README.md#not-built-yet).
+
+More on the harness: [what is not built yet](harness/README.md#not-built-yet).
 
 ## Contributing
 

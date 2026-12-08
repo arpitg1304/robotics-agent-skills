@@ -1,5 +1,5 @@
 ---
-tags: [agentic-robotics, trial-evaluation]
+tags: [code-as-policy, trial-evaluation]
 max_turns: 20
 timeout_seconds: 600
 allowed_tools: [Read, Glob, Grep, Skill, Write, Edit, Bash]

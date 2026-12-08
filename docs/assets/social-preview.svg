@@ -19,7 +19,7 @@
   <text x="80" y="150" class="sans" style="font-size:30px;font-weight:700;fill:#58a6ff;letter-spacing:0.14em">FOR AI CODING AGENTS</text>
   <text x="80" y="232" class="sans" style="font-size:78px;font-weight:800;fill:#f0f6fc">Robotics Agent Skills</text>
   <text x="80" y="292" class="sans" style="font-size:30px;fill:#8b949e">Production-grade robotics knowledge, and a harness that</text>
-  <text x="80" y="334" class="sans" style="font-size:30px;fill:#8b949e">proves the robot code works in simulation.</text>
+  <text x="80" y="334" class="sans" style="font-size:30px;fill:#8b949e">runs robot code live in simulation, step by step.</text>
 
   <!-- Skill area chips -->
   <g transform="translate(80,388)">
@@ -49,5 +49,5 @@
   <!-- Footer -->
   <line x1="80" y1="548" x2="1200" y2="548" stroke="#21262d" stroke-width="2"/>
   <text x="80" y="592" class="mono" style="font-size:24px;fill:#8b949e">github.com/arpitg1304/robotics-agent-skills</text>
-  <text x="1200" y="592" text-anchor="end" class="sans" style="font-size:24px;fill:#3fb950;font-weight:600">17 skills · 6 Claude Code plugins</text>
+  <text x="1200" y="592" text-anchor="end" class="sans" style="font-size:24px;fill:#3fb950;font-weight:600">27 skills · 7 Claude Code plugins</text>
 </svg>

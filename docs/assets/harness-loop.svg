@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="540" viewBox="0 0 1000 540" role="img" aria-labelledby="title desc">
-  <title id="title">The robot app harness loop</title>
-  <desc id="desc">An agent probes the rig, writes app.py, runs it on dev seeds in simulation, reads the report and fixes one thing at a time, then verifies on held-out seeds. The app only sees the device bus; the evaluator works on simulator ground truth that only the developer sees.</desc>
+  <title id="title">The code-as-policy loop on the rah harness</title>
+  <desc id="desc">An agent probes the rig, writes a policy program of named steps, runs it on dev seeds in simulation, reads the step records and fixes one thing at a time, then verifies on held-out seeds. The policy only sees the device bus; the evaluator works on simulator ground truth that only the developer sees.</desc>
   <defs>
     <style>
       .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
@@ -30,8 +30,8 @@
   <!-- Card -->
   <rect x="0.5" y="0.5" width="999" height="539" rx="14" fill="#0d1117" stroke="#30363d"/>
 
-  <text x="36" y="50" class="sans h1">The harness loop</text>
-  <text x="36" y="74" class="sans sub">The agent writes the code. The simulator decides whether it works.</text>
+  <text x="36" y="50" class="sans h1">Code as policy, on the rah harness</text>
+  <text x="36" y="74" class="sans sub">The agent writes the program. The program runs without it. The simulator decides whether it works.</text>
 
   <!-- Step 1: probe -->
   <g transform="translate(36,104)">
@@ -50,9 +50,9 @@
     <circle cx="22" cy="22" r="11" fill="#1f6feb"/>
     <text x="22" y="26" text-anchor="middle" class="sans num">2</text>
     <text x="40" y="27" class="sans step">WRITE</text>
-    <text x="14" y="52" class="mono cmd">app.py</text>
-    <text x="14" y="74" class="sans body">A driver per device, task</text>
-    <text x="14" y="90" class="sans body">logic on top of run(rig)</text>
+    <text x="14" y="52" class="mono cmd">policy.py</text>
+    <text x="14" y="74" class="sans body">Named steps: perceive,</text>
+    <text x="14" y="90" class="sans body">move, check each one</text>
   </g>
 
   <!-- Step 3: run -->
@@ -61,9 +61,9 @@
     <circle cx="22" cy="22" r="11" fill="#1f6feb"/>
     <text x="22" y="26" text-anchor="middle" class="sans num">3</text>
     <text x="40" y="27" class="sans step">RUN</text>
-    <text x="14" y="52" class="mono cmd">rah run</text>
-    <text x="14" y="74" class="sans body">Dev seeds, headless</text>
-    <text x="14" y="90" class="sans body">simulation</text>
+    <text x="14" y="52" class="mono cmd">rah live</text>
+    <text x="14" y="74" class="sans body">Dev seeds, watched step</text>
+    <text x="14" y="90" class="sans body">by step or in batch</text>
   </g>
 
   <!-- Step 4: read -->
@@ -72,9 +72,9 @@
     <circle cx="22" cy="22" r="11" fill="#1f6feb"/>
     <text x="22" y="26" text-anchor="middle" class="sans num">4</text>
     <text x="40" y="27" class="sans step">READ</text>
-    <text x="14" y="52" class="mono cmd">report.json</text>
-    <text x="14" y="74" class="sans body">Outcome, stage progress,</text>
-    <text x="14" y="90" class="sans body">timeline, belief check</text>
+    <text x="14" y="52" class="mono cmd">steps.jsonl</text>
+    <text x="14" y="74" class="sans body">First failing step, its</text>
+    <text x="14" y="90" class="sans body">checks and keyframes</text>
   </g>
 
   <!-- Step 5: verify -->
@@ -84,8 +84,8 @@
     <circle cx="22" cy="22" r="11" fill="#238636"/>
     <text x="22" y="26" text-anchor="middle" class="sans num">5</text>
     <text x="40" y="27" class="sans step">VERIFY</text>
-    <text x="14" y="52" class="mono cmd" style="fill:#3fb950">rah verify</text>
-    <text x="14" y="74" class="sans body">Held-out seeds the app</text>
+    <text x="14" y="52" class="mono cmd" style="fill:#3fb950">--split held_out</text>
+    <text x="14" y="74" class="sans body">Seeds the policy</text>
     <text x="14" y="90" class="sans body">was never tuned against</text>
   </g>
 
@@ -102,10 +102,10 @@
   <text x="498" y="280" text-anchor="middle" class="sans note">Every attempt goes to the ledger with a hash of the code that produced it.</text>
 
   <!-- Boundary: what the app sees -->
-  <text x="36" y="326" class="sans label" fill="#58a6ff">WHAT THE APP SEES</text>
+  <text x="36" y="326" class="sans label" fill="#58a6ff">WHAT THE POLICY SEES</text>
   <g transform="translate(36,338)">
     <rect width="420" height="170" rx="10" fill="#0c1d33" stroke="#1f6feb" stroke-opacity="0.7"/>
-    <text x="18" y="30" class="sans key">A device bus, not a simulator API</text>
+    <text x="18" y="30" class="sans key">Devices, not the simulator's state</text>
 
     <rect x="18" y="46" width="72" height="24" rx="6" fill="#1f6feb" fill-opacity="0.22"/>
     <text x="54" y="63" text-anchor="middle" class="mono cmd">arm</text>
@@ -116,9 +116,9 @@
     <text x="104" y="99" class="sans note">open and close, with contact sensing</text>
 
     <rect x="18" y="118" width="72" height="24" rx="6" fill="#1f6feb" fill-opacity="0.22"/>
-    <text x="54" y="135" text-anchor="middle" class="mono cmd">tracker</text>
-    <text x="104" y="135" class="sans note">in its own mounted frame, below the</text>
-    <text x="104" y="152" class="sans note">control rate, with noise</text>
+    <text x="54" y="135" text-anchor="middle" class="mono cmd">camera</text>
+    <text x="104" y="135" class="sans note">RGB, depth and unlabelled segments</text>
+    <text x="104" y="152" class="sans note">(or a tracker, on the bench rigs)</text>
   </g>
 
   <!-- Process boundary -->
@@ -137,7 +137,7 @@
     <circle cx="26" cy="86" r="3.5" fill="#a371f7"/>
     <text x="38" y="90" class="sans note"><tspan style="fill:#e6edf3">Stage progress</tspan><tspan dx="8">grasped, lifted, placed</tspan></text>
     <circle cx="26" cy="114" r="3.5" fill="#a371f7"/>
-    <text x="38" y="118" class="sans note"><tspan style="fill:#e6edf3">Belief check</tspan><tspan dx="8">the app's claims vs the truth</tspan></text>
+    <text x="38" y="118" class="sans note"><tspan style="fill:#e6edf3">Belief check</tspan><tspan dx="8">the policy's claims vs the truth</tspan></text>
     <circle cx="26" cy="142" r="3.5" fill="#a371f7"/>
     <text x="38" y="146" class="sans note"><tspan style="fill:#e6edf3">Safety envelope</tspan><tspan dx="8">leaving it ends the episode</tspan></text>
   </g>

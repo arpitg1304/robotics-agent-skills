@@ -6,7 +6,7 @@
     "url": "https://github.com/arpitg1304"
   },
   "metadata": {
-    "description": "Production-grade robotics skills for coding agents: ROS1/ROS2, perception, testing, bringup, Docker, security, robot learning, simulation, and the method for agentic physical trial-and-error."
+    "description": "Production-grade robotics skills for coding agents: ROS1/ROS2, perception, testing, bringup, Docker, security, robot learning, simulation, and writing robot behaviour as code policies."
   },
   "plugins": [
     {
@@ -105,17 +105,20 @@
       ]
     },
     {
-      "name": "agentic-robotics",
-      "displayName": "Agentic robotics",
-      "description": "The method for a coding agent working on a real or simulated robot: safety and consent around hardware, onboarding a rig, task contracts with independent verifiers, step-structured programs, failure repair, and honest trial evaluation.",
+      "name": "code-as-policy",
+      "displayName": "Code as policy",
+      "description": "Write robot behaviour as an executable program of named steps: camera perception, motion primitives, self-checks and recovery, repair from recorded evidence and honest evaluation, plus safety and onboarding for real hardware. Works with the rah live runtime in this repository.",
       "source": "./",
       "strict": false,
       "category": "development",
-      "keywords": ["robotics", "agents", "safety", "verification", "evaluation", "harness"],
+      "keywords": ["robotics", "code-as-policy", "manipulation", "perception", "agents", "verification", "harness"],
       "license": "Apache-2.0",
       "repository": "https://github.com/arpitg1304/robotics-agent-skills",
       "skills": [
-        "./skills/agentic-robotics",
+        "./skills/code-as-policy",
+        "./skills/policy-perception",
+        "./skills/policy-motion",
+        "./skills/policy-monitoring",
         "./skills/physical-safety-protocol",
         "./skills/rig-onboarding",
         "./skills/task-contracts",

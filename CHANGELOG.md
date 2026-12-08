@@ -16,6 +16,25 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
 
 ## [Unreleased]
 
+### Added
+
+- `rah live`: run a policy program online against the ARMATURE studio and watch it step by
+  step in a live page (status, inputs, results, checks, tool state and camera keyframes per
+  step; run, pause and single-step controls). New camera rigs give policies RGB-D images with
+  anonymous segments instead of a tracker. `rah.policy` is the client library; a reference
+  camera pick-and-place policy is in `harness/examples/camera_pick_place`.
+- `rah export`: write an episode of a live run as a static replay page. A GitHub Pages site in
+  `docs/` hosts a landing page and two replays.
+- `code-as-policy` plugin: ten skills for writing robot behaviour as an executable program of
+  named steps, on any harness: `code-as-policy` (entry point), `policy-perception`,
+  `policy-motion`, `policy-monitoring`, `step-structured-programs`, `failure-repair`,
+  `trial-evaluation`, `task-contracts`, `physical-safety-protocol` and `rig-onboarding`. Each
+  has `references/` loaded on demand and two eval cases in the `claude plugin eval` format;
+  `trial-evaluation` ships a dependency-free statistics script.
+- `evals/code-as-policy-stack-blocks`: an example run in which an agent using an early version
+  of these skills and `rah` made a simulated Panda stack three blocks (9/10 held-out), with its
+  contract, notes, program and reports.
+
 ### Changed
 
 - `rah`: an app that returns before its episode ends with every goal relation holding is now
@@ -23,22 +42,6 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
   `off_target`), which pointed at the wrong problem; the summary states the success rule. The
   `rah init` template and the `robot-app-harness` skill now explain how an episode ends and list
   the run-time layout keys.
-- `failure-repair`, `task-contracts`, `step-structured-programs`, `trial-evaluation`: grip
-  force as a measured setting, drift measured per unit that matters, a one-change run note,
-  goal relations read from the run rather than guessed, and a check that development trials
-  exercised every branch of the program. `agentic-robotics` loads skills by phase.
-
-### Added
-
-- `agentic-robotics` plugin: seven skills for a coding agent doing physical trial-and-error on
-  any harness: `agentic-robotics` (entry point), `physical-safety-protocol`, `rig-onboarding`,
-  `task-contracts`, `step-structured-programs`, `failure-repair` and `trial-evaluation`.
-  Each has `references/` loaded on demand and two eval cases in the `claude plugin eval`
-  format; `trial-evaluation` ships a dependency-free statistics script.
-- `evals/agentic-robotics-stack-blocks`: a fresh agent using only these skills and `rah` made a
-  simulated Panda stack three blocks: 9/10 held-out seeds, with the one failure diagnosed from
-  its own step records before verification. Contract, notes, program, reports, and recordings
-  of two held-out episodes in the README.
 
 ## [1.0.0] - 2026-12-06
 

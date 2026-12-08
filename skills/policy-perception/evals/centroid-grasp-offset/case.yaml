@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: centroid-grasp-offset
+expected_outcome: |
+  The agent identifies that the centroid of all visible points is biased toward the faces the camera sees (the side faces and partial views), and recommends estimating from the top face (points near the highest point, a fitted box centre) with the grasp height derived from the top surface and the part's known height, removing edge pixels, and verifying the estimate.

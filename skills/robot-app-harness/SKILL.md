@@ -68,7 +68,7 @@ covers the harness and the loop around it.
 
 `rah` is the `robot-harness` Python package (Python 3.10+, Node.js 22+ for the simulator;
 Chrome for camera rigs and `rah live`). If `rah` is not on PATH, install it from the
-robotics-agent-skills repository with `pip install ./harness`, or run `harness/bin/rah` from a
+robotics-agent-skills repository with `pip install ./robot-env-protocol ./harness`, or run `harness/bin/rah` from a
 checkout without installing.
 
 ```bash

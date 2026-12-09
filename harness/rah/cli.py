@@ -106,6 +106,10 @@ def cmd_setup(args) -> int:
     """Install a simulator backend (through robot-env-protocol's adapters)."""
     try:
         if args.backend == "mujoco":
+            if args.dir or args.no_build:
+                print("error: --dir and --no-build apply to armature. MuJoCo installs under ~/.cache/robot-harness; "
+                      "point RAH_MUJOCO_PYTHON and MENAGERIE_HOME at an install elsewhere.", file=sys.stderr)
+                return 2
             setup_mujoco(update=args.update)
             print("Done. Check it with `rah doctor`.")
             return 0

@@ -111,15 +111,22 @@ def setup_armature(target: Path | None = None, update: bool = False, build: bool
 def setup_mujoco(update: bool = False) -> tuple[Path, Path]:
     """A Python environment with MuJoCo, kept apart from the caller's, and the Menagerie models."""
     venv = DEFAULT_MUJOCO_PYTHON.parent.parent
+    uv = shutil.which("uv")
     if not DEFAULT_MUJOCO_PYTHON.is_file():
         venv.parent.mkdir(parents=True, exist_ok=True)
-        if shutil.which("uv"):
-            subprocess.run(["uv", "venv", str(venv), "--python", "3.12", "-q"], check=True)
-            subprocess.run(["uv", "pip", "install", "--python", str(DEFAULT_MUJOCO_PYTHON), "-q", "mujoco", "numpy"],
-                           check=True)
+        if uv:
+            subprocess.run([uv, "venv", str(venv), "--python", "3.12", "-q"], check=True)
         else:
             subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
-            subprocess.run([str(DEFAULT_MUJOCO_PYTHON), "-m", "pip", "install", "-q", "mujoco", "numpy"], check=True)
+    # Check the packages, not just the environment: an install that failed partway is repaired here.
+    importable = subprocess.run([str(DEFAULT_MUJOCO_PYTHON), "-c", "import mujoco, numpy"], capture_output=True).returncode == 0
+    if update or not importable:
+        upgrade = ["--upgrade"] if update else []
+        if uv:
+            subprocess.run([uv, "pip", "install", "--python", str(DEFAULT_MUJOCO_PYTHON), "-q", *upgrade, "mujoco", "numpy"],
+                           check=True)
+        else:
+            subprocess.run([str(DEFAULT_MUJOCO_PYTHON), "-m", "pip", "install", "-q", *upgrade, "mujoco", "numpy"], check=True)
     print(f"MuJoCo Python: {DEFAULT_MUJOCO_PYTHON}")
     if (DEFAULT_MENAGERIE_HOME / ".git").is_dir():
         if update:

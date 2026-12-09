@@ -468,6 +468,25 @@ class MujocoCameraTests(unittest.TestCase):
         for episode in summary["episodes"]:
             self.assertLess(episode["beliefs"]["max_position_error_m"], 0.003)
 
+    def test_keyframes_fall_back_to_a_camera_the_rig_has(self):
+        """A rig without an 'overhead' camera still records keyframes, and never fails a step over one."""
+        from rah.live.session import run_policy
+        rig = json.loads(json.dumps(self.manifest))
+        rig["peripherals"]["cameras"]["names"] = ["wrist"]
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp) / "policy.py"
+            program.write_text("from rah import policy as p\n"
+                               "def main(ctx):\n"
+                               "    with p.step('look') as s:\n"
+                               "        s.require('a view', p.look('wrist').width == 640)\n"
+                               "p.run(main)\n")
+            summary = run_policy(rig, load_task("stack-blocks"), str(program), [1], Path(tmp) / "runs" / "r",
+                                 headless=True, speed=0, step_mode=False, timeout_s=60, split="dev", note="",
+                                 keep_open=False, keyframes=True)
+            episode = summary["episodes"][0]
+            self.assertEqual(episode["first_failed_step"], None)
+            self.assertTrue(list((Path(tmp) / "runs" / "r" / "episode-1" / "keyframes").glob("*.png")))
+
     def test_watching_is_refused_without_a_studio(self):
         from rah.live.session import LiveSession
         session = LiveSession(self.manifest, load_task("stack-blocks"), Path(tempfile.mkdtemp()), headless=False,

@@ -125,7 +125,6 @@ class LiveSession:
         # Whether the browser studio is needed is decided in start(), once the backend has said what
         # it can do: it is needed to show the run, to record frames, or to render camera images
         # for a backend that has no `capture` of its own.
-        self.frames = frames
         self.use_browser = self.watched or frames > 0
         self.backend_captures = False
         self.server = None
@@ -147,9 +146,9 @@ class LiveSession:
         self.studio = None
         self.backend = Backend(self.manifest["backend"])
         # Older backends do not declare capabilities; they are browser-mirrored, like ARMATURE.
-        capabilities = self.backend.info.get("capabilities") or {"mirror": True}
+        capabilities = self.backend.capabilities
         self.backend_captures = bool(capabilities.get("capture"))
-        self.use_browser = self.watched or self.frames > 0 or (self.camera_spec is not None and not self.backend_captures)
+        self.use_browser = self.watched or self.frame_every > 0 or (self.camera_spec is not None and not self.backend_captures)
         if self.use_browser and not capabilities.get("mirror"):
             raise BackendError(
                 f"The {self.backend.info.get('backend')} backend cannot be watched or recorded in the browser studio "
@@ -222,6 +221,13 @@ class LiveSession:
                     "resolution": [self.camera_spec.get("width", 640), self.camera_spec.get("height", 480)],
                     "note": "Ideal pinhole RGB-D with class-agnostic segmentation: no labels, no object poses.",
                 }
+                noise = self.camera_spec.get("noise")
+                if noise:
+                    devices[name]["note"] = ("Pinhole RGB-D with class-agnostic segmentation (no labels, no object "
+                                             "poses), degraded like a real sensor: depth noise growing with range, an "
+                                             "offset per capture, holes on edges, ragged segments and missed pixels. "
+                                             "Different on every look.")
+                    devices[name]["noise"] = dict(noise)
         return devices
 
     # -- episodes --
@@ -561,9 +567,10 @@ class LiveSession:
     def _keyframe(self, name: str, when: str):
         if not (self.keyframes and self.camera_spec) or self.rig.done:
             return None
+        names = self.camera_spec.get("names", ["overhead"])
         try:
-            view = self._capture("overhead")
-        except BackendError:
+            view = self._capture("overhead" if "overhead" in names else names[0])
+        except (BackendError, PolicyError):
             return None
         index = len(self.episode["steps"]) + len(self.episode["open"])
         file = f"episode-{self.episode['seed']}/keyframes/{index:03d}-{when}.png"

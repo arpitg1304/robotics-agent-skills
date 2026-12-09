@@ -505,6 +505,18 @@ class CameraNoiseTests(unittest.TestCase):
         self.assertLess(sum(1 for i in ids if i == 10), 400 * 0.9)       # missed object pixels
         self.assertNotEqual(noisy["depth"], clean["depth"])
 
+    def test_a_noisy_camera_is_described_as_noisy(self):
+        from rah.live.session import LiveSession
+        noisy = LiveSession(load_rig("armature-panda-cameras-noisy"), load_task("stack-blocks"), Path(tempfile.mkdtemp()),
+                            headless=True, speed=0, step_mode=False)
+        clean = LiveSession(load_rig("armature-panda-cameras"), load_task("stack-blocks"), Path(tempfile.mkdtemp()),
+                            headless=True, speed=0, step_mode=False)
+        for session in (noisy, clean):
+            session.rig = type("R", (), {"devices": {}})()
+        self.assertIn("degraded", noisy.devices()["overhead"]["note"])
+        self.assertIn("depth_sigma_m", noisy.devices()["overhead"]["noise"])
+        self.assertIn("Ideal", clean.devices()["overhead"]["note"])
+
     def test_unknown_noise_setting_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "depth_sigma"):
             add_noise(self.view(), {"blur": 1}, 1, 0)

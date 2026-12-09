@@ -3,6 +3,10 @@
 A small protocol for connecting **any simulator or robot** to **any agent harness**. A backend
 writes one adapter; a harness speaks one protocol: n + m integrations instead of n × m.
 
+<p align="center">
+  <img src="docs/n-plus-m.svg" alt="Without a standard, three harnesses and four simulators need twelve custom integrations. With robot-env-protocol, each connects once: seven connections. The protocol has a device channel that goes to the robot program and an evaluator channel with ground truth that goes only to the judge. ARMATURE and MuJoCo adapters exist; Isaac, ManiSkill, Genesis and real robots are adapters anyone can write and check with the conformance suite." width="900">
+</p>
+
 It has two channels:
 
 - **The device channel:** what a robot program may use. Device descriptors (units, limits,

@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600" role="img" aria-labelledby="title desc">
+  <title id="title">robot-env-protocol: n + m integrations instead of n × m</title>
+  <desc id="desc">Without a standard, every harness needs a custom integration with every simulator or robot. With robot-env-protocol, harnesses and agents on one side and simulators and robots on the other each connect once, to the protocol. The protocol has a device channel that goes to the robot program and an evaluator channel with ground truth that goes only to whoever judges the run. ARMATURE and MuJoCo adapters exist; Isaac, ManiSkill, Genesis and real robots are adapters anyone can write and check with the conformance suite.</desc>
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }
+      .h1 { font-size: 22px; font-weight: 700; fill: #e6edf3; }
+      .sub { font-size: 14px; fill: #8b949e; }
+      .label { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; fill: #8b949e; }
+      .key { font-size: 14px; font-weight: 600; fill: #e6edf3; }
+      .small { font-size: 11.5px; fill: #8b949e; }
+      .tiny { font-size: 10.5px; fill: #6e7681; }
+      .node { fill: #161b22; stroke: #30363d; stroke-width: 1.2; }
+      .ghost { fill: #0d1117; stroke: #484f58; stroke-width: 1.2; stroke-dasharray: 5 4; }
+      .link { stroke: #484f58; stroke-width: 1.4; fill: none; }
+      .link-ghost { stroke: #30363d; stroke-width: 1.4; fill: none; stroke-dasharray: 4 4; }
+      .tangle { stroke: #6e7681; stroke-width: 1; opacity: 0.55; }
+    </style>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#58a6ff"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d29922"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="999" height="599" rx="14" fill="#0d1117" stroke="#30363d"/>
+
+  <text x="36" y="50" class="sans h1">n + m, not n × m</text>
+  <text x="36" y="74" class="sans sub">Every harness speaks one protocol. Every simulator or robot writes one adapter. Programs move between them unchanged.</text>
+
+  <!-- Without a standard -->
+  <g transform="translate(36,112)">
+    <rect width="196" height="292" rx="10" fill="#0d1117" stroke="#30363d"/>
+    <text x="16" y="26" class="sans label">WITHOUT A STANDARD</text>
+    <g class="tangle">
+      <line x1="40" y1="80" x2="156" y2="66"/><line x1="40" y1="80" x2="156" y2="124"/><line x1="40" y1="80" x2="156" y2="182"/><line x1="40" y1="80" x2="156" y2="240"/>
+      <line x1="40" y1="152" x2="156" y2="66"/><line x1="40" y1="152" x2="156" y2="124"/><line x1="40" y1="152" x2="156" y2="182"/><line x1="40" y1="152" x2="156" y2="240"/>
+      <line x1="40" y1="224" x2="156" y2="66"/><line x1="40" y1="224" x2="156" y2="124"/><line x1="40" y1="224" x2="156" y2="182"/><line x1="40" y1="224" x2="156" y2="240"/>
+    </g>
+    <circle cx="40" cy="80" r="9" fill="#1f6feb"/><circle cx="40" cy="152" r="9" fill="#1f6feb"/><circle cx="40" cy="224" r="9" fill="#1f6feb"/>
+    <circle cx="156" cy="66" r="9" fill="#3fb950"/><circle cx="156" cy="124" r="9" fill="#3fb950"/><circle cx="156" cy="182" r="9" fill="#3fb950"/><circle cx="156" cy="240" r="9" fill="#3fb950"/>
+    <text x="98" y="272" text-anchor="middle" class="sans small">3 × 4 = 12 custom integrations</text>
+  </g>
+
+  <!-- Column labels -->
+  <text x="268" y="122" class="sans label">HARNESSES AND AGENTS</text>
+  <text x="764" y="122" class="sans label">SIMULATORS AND ROBOTS</text>
+
+  <!-- Links: harnesses to the protocol -->
+  <path class="link" d="M448,163 C480,163 482,205 512,205"/>
+  <path class="link-ghost" d="M448,243 C480,243 482,243 512,243"/>
+  <path class="link-ghost" d="M448,323 C480,323 482,281 512,281"/>
+  <!-- Links: the protocol to backends -->
+  <path class="link" d="M732,190 C756,190 742,161 764,161"/>
+  <path class="link" d="M732,224 C756,224 742,231 764,231"/>
+  <path class="link-ghost" d="M732,262 C756,262 742,301 764,301"/>
+  <path class="link-ghost" d="M732,296 C756,296 742,371 764,371"/>
+
+  <!-- Harnesses (n) -->
+  <g transform="translate(268,136)">
+    <rect class="node" width="180" height="54" rx="10"/>
+    <circle cx="20" cy="27" r="6" fill="#1f6feb"/>
+    <text x="36" y="24" class="mono key">rah</text>
+    <text x="36" y="42" class="sans small">harness in this repository</text>
+  </g>
+  <g transform="translate(268,216)">
+    <rect class="ghost" width="180" height="54" rx="10"/>
+    <circle cx="20" cy="27" r="6" fill="none" stroke="#1f6feb" stroke-width="1.5"/>
+    <text x="36" y="24" class="sans key">Your agent harness</text>
+    <text x="36" y="42" class="sans small">any language, one client</text>
+  </g>
+  <g transform="translate(268,296)">
+    <rect class="ghost" width="180" height="54" rx="10"/>
+    <circle cx="20" cy="27" r="6" fill="none" stroke="#1f6feb" stroke-width="1.5"/>
+    <text x="36" y="24" class="sans key">Benchmarks</text>
+    <text x="36" y="42" class="sans small">sealed, comparable scores</text>
+  </g>
+
+  <!-- The protocol -->
+  <g transform="translate(512,136)">
+    <rect width="220" height="214" rx="12" fill="#161b22" stroke="#8957e5" stroke-width="1.6"/>
+    <text x="110" y="30" text-anchor="middle" class="mono key">robot-env-protocol</text>
+    <text x="110" y="48" text-anchor="middle" class="sans tiny">JSON lines · one spec · no dependencies</text>
+
+    <rect x="14" y="62" width="192" height="64" rx="8" fill="#0d1117" stroke="#1f6feb"/>
+    <text x="26" y="82" class="sans label" style="fill:#58a6ff">DEVICE CHANNEL</text>
+    <text x="26" y="100" class="mono tiny">devices · layout · read</text>
+    <text x="26" y="115" class="mono tiny">write · ik · step · capture</text>
+
+    <rect x="14" y="136" width="192" height="64" rx="8" fill="#0d1117" stroke="#d29922"/>
+    <text x="26" y="156" class="sans label" style="fill:#d29922">EVALUATOR CHANNEL</text>
+    <text x="26" y="174" class="mono tiny">goal relations · errors</text>
+    <text x="26" y="189" class="mono tiny">events · beliefs · truth</text>
+  </g>
+
+  <!-- Backends (m) -->
+  <g transform="translate(764,134)">
+    <rect class="node" width="200" height="54" rx="10"/>
+    <circle cx="20" cy="27" r="6" fill="#3fb950"/>
+    <text x="36" y="24" class="sans key">ARMATURE</text>
+    <text x="36" y="42" class="sans small">browser simulator · adapter ✓</text>
+  </g>
+  <g transform="translate(764,204)">
+    <rect class="node" width="200" height="54" rx="10"/>
+    <circle cx="20" cy="27" r="6" fill="#3fb950"/>
+    <text x="36" y="24" class="sans key">MuJoCo</text>
+    <text x="36" y="42" class="sans small">Panda, SO-101 · adapter ✓</text>
+  </g>
+  <g transform="translate(764,274)">
+    <rect class="ghost" width="200" height="54" rx="10"/>
+    <circle cx="20" cy="27" r="6" fill="none" stroke="#3fb950" stroke-width="1.5"/>
+    <text x="36" y="24" class="sans key">Isaac, ManiSkill, …</text>
+    <text x="36" y="42" class="sans small">Genesis and others: one each</text>
+  </g>
+  <g transform="translate(764,344)">
+    <rect class="ghost" width="200" height="54" rx="10"/>
+    <circle cx="20" cy="27" r="6" fill="none" stroke="#3fb950" stroke-width="1.5"/>
+    <text x="36" y="24" class="sans key">A real robot</text>
+    <text x="36" y="42" class="sans small">device channel only</text>
+  </g>
+
+  <text x="622" y="380" text-anchor="middle" class="sans small">3 + 4 = 7 connections, each written once</text>
+
+  <!-- Where the channels go -->
+  <g transform="translate(268,432)">
+    <rect width="696" height="90" rx="10" fill="#0d1117" stroke="#30363d"/>
+    <line x1="24" y1="32" x2="92" y2="32" stroke="#58a6ff" stroke-width="2" marker-end="url(#arrow-blue)"/>
+    <text x="104" y="29" class="sans key">Device channel → the robot program</text>
+    <text x="104" y="46" class="sans small">What a real cell offers too, so the same program runs in simulation and on hardware.</text>
+    <line x1="24" y1="68" x2="92" y2="68" stroke="#d29922" stroke-width="2" marker-end="url(#arrow-amber)"/>
+    <text x="104" y="65" class="sans key">Evaluator channel → the judge, never the program</text>
+    <text x="104" y="82" class="sans small">Honest scores, blind development, and no way to fit a program to the simulator's ground truth.</text>
+  </g>
+
+  <!-- Conformance and legend -->
+  <text x="36" y="436" class="sans label">ONE CHECK FOR ANY ADAPTER</text>
+  <text x="36" y="460" class="mono small" style="fill:#58a6ff">rah conformance</text>
+  <text x="36" y="476" class="mono small" style="fill:#58a6ff">  --rig my-rig.json</text>
+  <text x="36" y="500" class="sans small">frames, timing, IK, control,</text>
+  <text x="36" y="516" class="sans small">determinism, channel separation,</text>
+  <text x="36" y="532" class="sans small">camera calibration</text>
+
+  <g transform="translate(268,556)">
+    <rect width="26" height="14" rx="4" class="node"/>
+    <text x="34" y="11" class="sans tiny">shipped</text>
+    <rect x="96" width="26" height="14" rx="4" class="ghost"/>
+    <text x="130" y="11" class="sans tiny">possible: an adapter anyone can write, checked by the conformance suite</text>
+  </g>
+</svg>

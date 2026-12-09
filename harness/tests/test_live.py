@@ -24,10 +24,11 @@ from pathlib import Path
 
 HARNESS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HARNESS))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "robot-env-protocol"))
 
 from rah import policy as p  # noqa: E402
 from rah.backend import BackendError, resolve_armature_home  # noqa: E402
-from rah.live.camera import decode_capture, png_pixels  # noqa: E402
+from rah.live.camera import add_noise, decode_capture, png_pixels  # noqa: E402
 from rah.cli import main as rah_main  # noqa: E402
 from rah.live.session import STUDIO_BUILD, LiveSession, run_policy  # noqa: E402
 from rah.rig import load_rig, load_task  # noqa: E402
@@ -301,6 +302,31 @@ class BatchPolicyTests(unittest.TestCase):
         self.assertEqual(report["mode"], "batch")
         self.assertEqual(report["episodes"][0]["first_failed_step"], None)
 
+    def test_blind_run_seals_ground_truth(self):
+        runs = self.tmp / "runs"
+        code = quiet_rah("run", str(self.policy), "--rig", "armature-panda-bench", "--task", "transfer-blocks",
+                         "--seeds", "1", "2", "--blind", "--out", str(runs / "b"))
+        self.assertEqual(code, 1)
+        visible = (runs / "b" / "report.json").read_text()
+        for leak in ("goal_error_m", "progress", "beliefs", "events", "milestones", "off_target"):
+            self.assertNotIn(leak, visible)
+        report = json.loads(visible)
+        self.assertTrue(report["blind"])
+        self.assertIn(report["episodes"][0]["outcome"], ("failed", "out_of_budget", "returned_early"))
+        trace = (runs / "b" / "episode-1" / "trace.jsonl").read_text().splitlines()
+        self.assertNotIn("objects", json.loads(trace[0]))
+        self.assertIn("tcp", json.loads(trace[0]))
+        self.assertEqual(list((runs / "b").glob("*.replay.json")), [])
+        ledger = json.loads((runs / "ledger.jsonl").read_text())
+        self.assertTrue(ledger["blind"])
+        self.assertNotIn("mean_progress", ledger)
+        sealed = runs / ".sealed" / "b"
+        full = json.loads((sealed / "report.json").read_text())
+        self.assertIn("goal_error_m", full["episodes"][0])
+        self.assertIn("objects", json.loads((sealed / "episode-1" / "trace.jsonl").read_text().splitlines()[0]))
+        self.assertTrue((sealed / "episode-1.replay.json").is_file())
+        self.assertTrue((runs / ".sealed" / "ledger.jsonl").is_file())
+
     def test_coarse_closing_still_reports_the_contact(self):
         """The default increment outruns the jaw; the primitive must wait for it before saying "nothing"."""
         self.policy.write_text(
@@ -448,3 +474,57 @@ class LiveEndToEndTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CameraNoiseTests(unittest.TestCase):
+    def view(self):
+        w, h = 64, 48
+        depth = array.array("f", [0.8] * (w * h))
+        ids = array.array("I", [0] * (w * h))
+        for v in range(10, 30):
+            for u in range(20, 40):
+                depth[v * w + u], ids[v * w + u] = 0.76, 10
+        return {"width": w, "height": h, "depth": depth.tobytes(), "segments": ids.tobytes()}
+
+    def test_noise_is_deterministic_per_capture(self):
+        noise = {"depth_sigma_m": 0.002, "dropout": 0.05, "segment_edge_px": 1}
+        a = add_noise(self.view(), noise, seed=3, capture=0)
+        b = add_noise(self.view(), noise, seed=3, capture=0)
+        c = add_noise(self.view(), noise, seed=3, capture=1)
+        self.assertEqual(a["depth"], b["depth"])
+        self.assertNotEqual(a["depth"], c["depth"])
+
+    def test_noise_degrades_depth_and_segments(self):
+        clean = self.view()
+        noisy = add_noise(clean, {"depth_sigma_m": 0.003, "edge_dropout": 1.0, "segment_miss": 0.2}, 1, 0)
+        depth = array.array("f")
+        depth.frombytes(noisy["depth"])
+        ids = array.array("I")
+        ids.frombytes(noisy["segments"])
+        self.assertTrue(any(z != z for z in depth))                      # holes on the block's edge
+        self.assertLess(sum(1 for i in ids if i == 10), 400 * 0.9)       # missed object pixels
+        self.assertNotEqual(noisy["depth"], clean["depth"])
+
+    def test_unknown_noise_setting_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "depth_sigma"):
+            add_noise(self.view(), {"blur": 1}, 1, 0)
+
+
+class StudioToleranceTests(unittest.TestCase):
+    def test_tolerance_tighter_than_the_studio_is_refused_on_camera_rigs(self):
+        from rah.live.session import LiveSession
+        task = {**load_task("stack-blocks"), "tolerance": {"at_m": 0.01}}
+        session = LiveSession(load_rig("armature-panda-cameras"), task, Path(tempfile.mkdtemp()), headless=True,
+                              speed=0, step_mode=False)
+        try:
+            with self.assertRaisesRegex(BackendError, "18 mm"):
+                session.start()
+        finally:
+            session.close()
+        # A bench rig in batch mode never mirrors the studio, so it may use any tolerance.
+        session = LiveSession(load_rig("armature-panda-bench"), task, Path(tempfile.mkdtemp()), headless=True,
+                              speed=0, step_mode=False)
+        try:
+            session.start()
+        finally:
+            session.close()

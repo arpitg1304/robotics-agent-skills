@@ -1,0 +1,43 @@
+{
+  "name": "armature-panda-cameras-noisy",
+  "description": "Franka Panda on the standard bench with an overhead and a wrist RGB-D camera whose depth and segments are degraded like a real sensor's; no object tracker.",
+  "backend": {
+    "type": "armature"
+  },
+  "robot": "panda",
+  "peripherals": {
+    "cameras": {
+      "names": [
+        "overhead",
+        "wrist"
+      ],
+      "width": 640,
+      "height": 480,
+      "noise": {
+        "depth_sigma_m": 0.001,
+        "depth_sigma_per_m2": 0.004,
+        "depth_bias_m": 0.003,
+        "dropout": 0.02,
+        "edge_dropout": 0.5,
+        "segment_edge_px": 2,
+        "segment_miss": 0.03
+      }
+    }
+  },
+  "safety": {
+    "workspace": {
+      "frame": "world",
+      "applies_to": "tcp",
+      "min": [
+        -0.3,
+        0.0,
+        -0.5
+      ],
+      "max": [
+        0.6,
+        0.7,
+        0.5
+      ]
+    }
+  }
+}

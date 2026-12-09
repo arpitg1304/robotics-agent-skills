@@ -1,0 +1,34 @@
+{
+  "name": "mujoco-panda-cameras",
+  "description": "Franka Panda (MuJoCo Menagerie model) on a bench with an overhead and a wrist RGB-D camera, simulated and rendered in MuJoCo; no object tracker.",
+  "backend": {
+    "type": "mujoco"
+  },
+  "robot": "panda",
+  "peripherals": {
+    "cameras": {
+      "names": [
+        "overhead",
+        "wrist"
+      ],
+      "width": 640,
+      "height": 480
+    }
+  },
+  "safety": {
+    "workspace": {
+      "frame": "world",
+      "applies_to": "tcp",
+      "min": [
+        -0.3,
+        0.0,
+        -0.5
+      ],
+      "max": [
+        0.6,
+        0.7,
+        0.5
+      ]
+    }
+  }
+}

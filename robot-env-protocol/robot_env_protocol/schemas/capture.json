@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "capture result",
+  "type": "object",
+  "required": [
+    "camera",
+    "width",
+    "height",
+    "K",
+    "world_from_optical",
+    "step",
+    "rgb_png",
+    "depth",
+    "segments",
+    "object_ids"
+  ],
+  "properties": {
+    "camera": {
+      "type": "string"
+    },
+    "width": {
+      "type": "integer"
+    },
+    "height": {
+      "type": "integer"
+    },
+    "K": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 3
+      }
+    },
+    "world_from_optical": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 4,
+        "maxItems": 4
+      }
+    },
+    "step": {
+      "type": "integer"
+    },
+    "rgb_png": {
+      "type": "string"
+    },
+    "depth": {
+      "type": "string"
+    },
+    "segments": {
+      "type": "string"
+    },
+    "object_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    }
+  }
+}

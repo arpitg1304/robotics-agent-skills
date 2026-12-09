@@ -10,8 +10,10 @@ import sys
 import time
 from pathlib import Path
 
+from robot_env_protocol.adapters import setup_armature, setup_mujoco
+
 from . import __version__
-from .backend import ARMATURE_REPO, DEFAULT_ARMATURE_HOME, Backend, BackendError
+from .backend import DEFAULT_ARMATURE_HOME, Backend, BackendError
 from .replay import serve
 from .rig import Rig, builtin, load_rig, load_task, resolve
 from .runner import format_summary, is_policy_program, run
@@ -101,29 +103,30 @@ def cmd_show(args) -> int:
 
 
 def cmd_setup(args) -> int:
-    """Install the ARMATURE simulator: clone it and install its JavaScript dependencies."""
-    target = Path(args.dir).expanduser().resolve() if args.dir else DEFAULT_ARMATURE_HOME
-    missing = [tool for tool in ("git", "node", "npm") if not shutil.which(tool)]
-    if missing:
-        print(f"error: {', '.join(missing)} not found on PATH. ARMATURE needs git and Node.js 22+.", file=sys.stderr)
+    """Install a simulator backend (through robot-env-protocol's adapters)."""
+    try:
+        if args.backend == "mujoco":
+            setup_mujoco(update=args.update)
+            print("Done. Check it with `rah doctor`.")
+            return 0
+        target = setup_armature(Path(args.dir) if args.dir else None, update=args.update, build=not args.no_build)
+    except BackendError as error:
+        print(f"error: {error}", file=sys.stderr)
         return 2
-    if (target / ".git").is_dir():
-        print(f"ARMATURE already at {target}")
-        if args.update:
-            subprocess.run(["git", "-C", str(target), "pull", "--ff-only"], check=True)
-    else:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        print(f"Cloning {ARMATURE_REPO} into {target}")
-        subprocess.run(["git", "clone", "--depth", "1", ARMATURE_REPO, str(target)], check=True)
-    subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=target, check=True)
-    if not args.no_build:
-        # The standalone studio page is only needed for `rah replay`.
-        subprocess.run(["npm", "run", "build"], cwd=target, check=True)
     if args.dir and target != DEFAULT_ARMATURE_HOME:
         print(f"Done. Set ARMATURE_HOME={target} so rah can find it.")
     else:
         print("Done. Check it with `rah doctor`.")
     return 0
+
+
+def cmd_conformance(args) -> int:
+    """Check a rig's backend against the protocol specification (robot-env-protocol)."""
+    from robot_env_protocol.conformance import format_results, run as run_conformance
+
+    results = run_conformance(load_rig(args.rig), args.seed)
+    print(format_results(results))
+    return 1 if any(r.status == "FAIL" for r in results) else 0
 
 
 def cmd_doctor(args) -> int:
@@ -138,6 +141,12 @@ def cmd_doctor(args) -> int:
     except BackendError as error:
         print(f"armature: {error}")
         ok = False
+    try:
+        with Backend({"type": "mujoco"}) as backend:
+            info = backend.info
+        print(f"mujoco: {info['version']}, menagerie {info['home']}, robots: {', '.join(info['robots'])}")
+    except BackendError as error:
+        print(f"mujoco (optional): {error}")
     return 0 if ok else 1
 
 
@@ -197,8 +206,11 @@ def cmd_run(args) -> int:
         summary = run_policy(
             manifest, task, program, seeds, out_dir, headless=True, speed=0, step_mode=False,
             timeout_s=args.timeout, split=split, note=args.note, keep_open=False,
-            keyframes=args.keyframes, frames=6 if args.frames else 0, jobs=args.jobs,
+            keyframes=args.keyframes, frames=6 if args.frames else 0, jobs=args.jobs, blind=args.blind,
         )
+    elif args.blind:
+        print("error: --blind applies to policies (programs using rah.policy).", file=sys.stderr)
+        return 2
     else:
         summary = run(manifest, task, program, seeds, out_dir, args.timeout, split, args.note)
     print(format_summary(summary))
@@ -246,8 +258,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"robot-harness {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    setup = commands.add_parser("setup", help="Install a simulator backend (currently: armature).")
-    setup.add_argument("backend", choices=["armature"])
+    setup = commands.add_parser("setup", help="Install a simulator backend: armature, or mujoco.")
+    setup.add_argument("backend", choices=["armature", "mujoco"])
     setup.add_argument("--dir", help=f"Install location (default: {DEFAULT_ARMATURE_HOME}).")
     setup.add_argument("--update", action="store_true", help="Pull the latest version if already installed.")
     setup.add_argument("--no-build", action="store_true", help="Skip building the studio page used by `rah replay`.")
@@ -264,6 +276,12 @@ def main(argv: list[str] | None = None) -> int:
     doctor = commands.add_parser("doctor", help="Check that the simulator backend is usable.")
     doctor.add_argument("--armature", help="Path to an ARMATURE checkout (default: $ARMATURE_HOME).")
     doctor.set_defaults(handler=cmd_doctor)
+
+    conformance = commands.add_parser(
+        "conformance", help="Check a rig's backend against the robot-env-protocol specification.")
+    conformance.add_argument("--rig", required=True, help="Rig file or built-in name.")
+    conformance.add_argument("--seed", type=int, default=3)
+    conformance.set_defaults(handler=cmd_conformance)
 
     probe = commands.add_parser("probe", help="Print the device descriptors of a rig.")
     probe.add_argument("--rig", required=True, help="Rig file, or a built-in rig name (see `rah list`).")
@@ -293,6 +311,9 @@ def main(argv: list[str] | None = None) -> int:
         runner.add_argument("--frames", action="store_true",
                             help="Policies: save frames of the 3D scene, for `rah export`.")
         runner.add_argument("--note", default="", help="What this attempt changes; recorded in the ledger.")
+        runner.add_argument("--blind", action="store_true",
+                            help="Policies: report only what a real cell would (success, steps, last step, "
+                                 "errors, the program's own logs); seal ground truth in runs/.sealed/.")
         runner.add_argument("--out", help="Output directory (default: runs/<timestamp>-<task>-<split>).")
         runner.add_argument("--timeout", type=float, default=120, help="Wall-clock seconds per episode; 0 disables.")
         if name == "run":

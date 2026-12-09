@@ -11,7 +11,7 @@ requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Arpit Gupta" }]
 keywords = ["robotics", "agents", "simulation", "lerobot", "mcp"]
-dependencies = []
+dependencies = ["robot-env-protocol"]
 
 [project.scripts]
 rah = "rah.cli:main"

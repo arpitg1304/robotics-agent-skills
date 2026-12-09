@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from .backend import PACKAGE_DIR, Backend, BackendError
+from robot_env_protocol.scenes import SceneError, expand_scene
 
 
 class EpisodeOver(Exception):
@@ -67,7 +68,13 @@ class Rig:
     # -- episode lifecycle (used by the runner, not by applications) --
 
     def _begin(self, task: dict, seed: int) -> None:
-        context = self._backend.request("reset", scene=task["scene"], goal=task.get("goal"), seed=seed)
+        try:
+            scene = expand_scene(task["scene"], seed, self.manifest["robot"],
+                                 lambda base: self._backend.request("reset", scene=base, seed=seed)["layout"])
+        except SceneError as error:
+            raise BackendError(str(error)) from None
+        context = self._backend.request(
+            "reset", scene=scene, goal=task.get("goal"), tolerance=task.get("tolerance"), seed=seed)
         self.task = {"name": task["name"], "instruction": task["instruction"], **context}
         self.done = False
 

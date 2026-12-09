@@ -126,3 +126,121 @@ def png_pixels(data: bytes) -> tuple[int, int, int, bytes]:
         out[y * stride : (y + 1) * stride] = line
         previous = line
     return width, height, channels, bytes(out)
+
+
+NOISE_FIELDS = {
+    "depth_sigma_m": "per-pixel depth noise at zero range (Gaussian standard deviation)",
+    "depth_sigma_per_m2": "added depth noise per square metre of range, as stereo and ToF sensors grow",
+    "depth_bias_m": "standard deviation of an offset shared by every pixel of one capture",
+    "dropout": "fraction of pixels with no depth (NaN), at random",
+    "edge_dropout": "chance that a pixel on a depth edge (a jump over 1 cm) has no depth",
+    "segment_edge_px": "passes of boundary jitter: each pass may give a boundary pixel its neighbour's ID",
+    "segment_miss": "fraction of object pixels the segmenter leaves as background (ID 0)",
+}
+
+
+def add_noise(view: dict, noise: dict, seed: int, capture: int) -> dict:
+    """Degrade a clean capture the way a real RGB-D camera and segmenter would.
+
+    Deterministic per episode seed and capture index, so a run reproduces exactly. RGB is left
+    alone; depth gets range-dependent noise, a per-capture offset and holes (most of them on
+    edges); segments get ragged boundaries and missed pixels.
+    """
+    unknown = set(noise) - set(NOISE_FIELDS)
+    if unknown:
+        raise ValueError(f"Unknown camera noise setting(s): {', '.join(sorted(unknown))}. "
+                         f"Supported: {', '.join(NOISE_FIELDS)}")
+    rng = random.Random(f"rah-noise-{seed}-{capture}")
+    width, height = view["width"], view["height"]
+    depth = array.array("f")
+    depth.frombytes(view["depth"])
+    ids = array.array("I")
+    ids.frombytes(view["segments"])
+    nan = float("nan")
+
+    # Depth edges are found on the clean image, before noise blurs them.
+    edge_p = noise.get("edge_dropout", 0.0)
+    edges = []
+    if edge_p:
+        for v in range(height - 1):
+            row = v * width
+            for u in range(width - 1):
+                i = row + u
+                z = depth[i]
+                for j in (i + 1, i + width):
+                    w = depth[j]
+                    if (z != z) != (w != w) or (z == z and w == w and abs(z - w) > 0.01):
+                        edges.append(i if z == z and (w != w or z > w) else j)
+                        break
+
+    sigma0 = noise.get("depth_sigma_m", 0.0)
+    sigma2 = noise.get("depth_sigma_per_m2", 0.0)
+    bias = rng.gauss(0.0, noise["depth_bias_m"]) if noise.get("depth_bias_m") else 0.0
+    dropout = noise.get("dropout", 0.0)
+    gauss, uniform = rng.gauss, rng.random
+    for i in range(len(depth)):
+        z = depth[i]
+        if z != z:
+            continue
+        if dropout and uniform() < dropout:
+            depth[i] = nan
+            continue
+        sigma = sigma0 + sigma2 * z * z
+        depth[i] = z + bias + (gauss(0.0, sigma) if sigma else 0.0)
+    for i in edges:
+        if uniform() < edge_p:
+            depth[i] = nan
+
+    for _ in range(int(noise.get("segment_edge_px", 0))):
+        original = ids[:]
+        for v in range(1, height - 1):
+            row = v * width
+            for u in range(1, width - 1):
+                i = row + u
+                own = original[i]
+                for j in (i - 1, i + 1, i - width, i + width):
+                    if original[j] != own:
+                        if uniform() < 0.5:
+                            ids[i] = original[j]
+                        break
+    miss = noise.get("segment_miss", 0.0)
+    if miss:
+        for i in range(len(ids)):
+            if ids[i] >= FIRST_OBJECT_ID and uniform() < miss:
+                ids[i] = 0
+
+    return {**view, "depth": depth.tobytes(), "segments": ids.tobytes()}
+
+
+def decode_backend_capture(raw: dict, seed: int) -> dict:
+    """A view from a backend that renders its own cameras (the protocol's `capture` op).
+
+    The backend labels object pixels 10 + i for object i, and robot and scenery as 1 and 2. Object
+    IDs are shuffled here, per episode, exactly as for studio captures, so a program cannot read
+    which part is which from the segment numbers.
+    """
+    mapping = anonymous_ids(list(raw.get("object_ids", [])), seed)
+    ids = array.array("I")
+    ids.frombytes(base64.b64decode(raw["segments"]))
+    for i, value in enumerate(ids):
+        if value >= FIRST_OBJECT_ID:
+            ids[i] = mapping.get(value, SCENERY_ID)
+    return {
+        "camera": raw["camera"],
+        "width": raw["width"],
+        "height": raw["height"],
+        "K": raw["K"],
+        "world_from_optical": raw["world_from_optical"],
+        "step": raw.get("step"),
+        "stamp": raw.get("stamp"),
+        "conventions": {
+            "world": "+X right, +Y up (bench top at y = 0), metres",
+            "optical": "+X right, +Y down, +Z forward; pixel centres at (u + 0.5, v + 0.5)",
+            "depth": "optical-axis Z in metres; NaN where nothing was hit",
+            "segments": "0 background, 1 robot, 2 scenery and fixtures, 10+ one ID per movable object "
+                        "(anonymous, shuffled per episode; identify objects by appearance)",
+        },
+        "rgb_png": base64.b64decode(raw["rgb_png"]),
+        "depth": base64.b64decode(raw["depth"]),
+        "segments": ids.tobytes(),
+    }

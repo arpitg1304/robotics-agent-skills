@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "configure result: device descriptors",
+  "type": "object",
+  "required": [
+    "devices"
+  ],
+  "properties": {
+    "devices": {
+      "type": "object",
+      "required": [
+        "arm",
+        "gripper"
+      ],
+      "properties": {
+        "arm": {
+          "type": "object",
+          "required": [
+            "kind",
+            "type",
+            "interface",
+            "control_hz",
+            "joints",
+            "services"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "actuator"
+              ]
+            },
+            "type": {
+              "type": "string"
+            },
+            "interface": {
+              "enum": [
+                "joint_position"
+              ]
+            },
+            "control_hz": {
+              "type": "number"
+            },
+            "joints": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "unit",
+                  "lower",
+                  "upper"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "lower": {
+                    "type": "number"
+                  },
+                  "upper": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "services": {
+              "type": "object",
+              "required": [
+                "ik",
+                "fk"
+              ]
+            }
+          }
+        },
+        "gripper": {
+          "type": "object",
+          "required": [
+            "kind",
+            "type",
+            "interface",
+            "unit",
+            "lower",
+            "upper",
+            "open",
+            "closed"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "actuator"
+              ]
+            },
+            "type": {
+              "enum": [
+                "parallel_jaw",
+                "revolute_jaw"
+              ]
+            },
+            "interface": {
+              "enum": [
+                "position"
+              ]
+            },
+            "unit": {
+              "enum": [
+                "m",
+                "rad"
+              ]
+            },
+            "lower": {
+              "type": "number"
+            },
+            "upper": {
+              "type": "number"
+            },
+            "open": {
+              "type": "number"
+            },
+            "closed": {
+              "type": "number"
+            }
+          }
+        },
+        "tracker": {
+          "type": "object",
+          "required": [
+            "kind",
+            "type",
+            "rate_hz",
+            "frame",
+            "mount"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "sensor"
+              ]
+            },
+            "type": {
+              "enum": [
+                "object_tracker"
+              ]
+            },
+            "rate_hz": {
+              "type": "number"
+            },
+            "frame": {
+              "type": "string"
+            },
+            "mount": {
+              "type": "object",
+              "required": [
+                "xyz",
+                "rpy"
+              ],
+              "properties": {
+                "xyz": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "rpy": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "safety": {
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  }
+}

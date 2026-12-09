@@ -81,16 +81,23 @@ jobs:
         run: |
           python3 bin/rah doctor
           python3 -m unittest discover -s tests -v
-          node --check rah/backends/armature/bridge.mjs
+          node --check ../robot-env-protocol/robot_env_protocol/adapters/armature/bridge.mjs
           node --check rah/live/browser.mjs
-      # Install the wheel into a clean venv and run it from outside the checkout, so a data
-      # file missing from the package (bridge, viewer, rigs, tasks) fails here, not for users.
+      - name: Protocol tests
+        working-directory: robot-env-protocol
+        env:
+          ARMATURE_HOME: ${{ runner.temp }}/armature
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 -m robot_env_protocol.conformance --rig ../harness/rah/rigs/armature-panda-bench.json
+      # Install the wheels into a clean venv and run them from outside the checkout, so a data
+      # file missing from a package (adapters, schemas, viewer, rigs, tasks) fails here, not for users.
       - name: Installed package
         env:
           ARMATURE_HOME: ${{ runner.temp }}/armature
         run: |
           python3 -m venv "${RUNNER_TEMP}/venv"
-          "${RUNNER_TEMP}/venv/bin/pip" install --quiet ./harness
+          "${RUNNER_TEMP}/venv/bin/pip" install --quiet ./robot-env-protocol ./harness
           cd "${RUNNER_TEMP}"
           venv/bin/rah --version
           venv/bin/rah list
@@ -101,6 +108,9 @@ jobs:
           venv/bin/rah live --help > /dev/null
           venv/bin/rah export --help > /dev/null
           venv/bin/python -c "from rah import policy; from rah.live import camera, session; from rah.backend import PACKAGE_DIR; assert (PACKAGE_DIR / 'viewer' / 'live.html').is_file() and (PACKAGE_DIR / 'viewer' / 'replay_static.html').is_file() and (PACKAGE_DIR / 'live' / 'browser.mjs').is_file()"
+          venv/bin/python -c "from robot_env_protocol.adapters import ADAPTERS_DIR; from robot_env_protocol.schema import SCHEMAS; assert (ADAPTERS_DIR / 'armature' / 'bridge.mjs').is_file() and (ADAPTERS_DIR / 'mujoco' / 'bridge.py').is_file() and len(list(SCHEMAS.glob('*.json'))) == 5"
+          venv/bin/rah conformance --rig armature-panda-bench
+          venv/bin/robot-env-conformance --help > /dev/null
 
   evals:
     name: Eval packages

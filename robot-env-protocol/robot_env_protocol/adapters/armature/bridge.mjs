@@ -227,6 +227,7 @@ function describeDevices() {
 // --- evaluator (privileged; reported to the developer, never to the app) ----
 
 const AT_TOLERANCE_M = 0.018; // matches ARMATURE's own placement tolerance
+const ON_VERTICAL_M = 0.008;
 const STILL_SPEED = 0.035;
 const STABLE_STEPS = 15;
 const LIFT_MARGIN_M = 0.01;
@@ -259,14 +260,16 @@ function targetDistance(a, b) {
 }
 
 function holds({ rel, a, b }) {
-  if (rel === "at") return targetDistance(a, b) < AT_TOLERANCE_M;
+  const tolerance = episode?.tolerance ?? {};
+  if (rel === "at") return targetDistance(a, b) < (tolerance.at_m ?? AT_TOLERANCE_M);
   const scale = env.config.sizeScale;
   const top = env.objects[a].position;
   const bottom = env.objects[b].position;
   const gap = ((env.objectSpecs[a].height + env.objectSpecs[b].height) * scale) / 2;
   return (
-    Math.abs(top.y - bottom.y - gap) < 0.008 &&
-    Math.hypot(top.x - bottom.x, top.z - bottom.z) < (env.objectSpecs[b].grip * scale) / 2
+    Math.abs(top.y - bottom.y - gap) < (tolerance.on_vertical_m ?? ON_VERTICAL_M) &&
+    Math.hypot(top.x - bottom.x, top.z - bottom.z) <
+      (tolerance.on_lateral_m ?? (env.objectSpecs[b].grip * scale) / 2)
   );
 }
 
@@ -436,6 +439,16 @@ const handlers = {
       home,
       robots: Object.keys(sim.models),
       control_hz: CONTROL_HZ,
+      // What this backend offers beyond the core protocol. Cameras render in a browser studio
+      // that mirrors the simulation, so there is no `capture` op here.
+      capabilities: {
+        capture: false,
+        mirror: true,
+        replay: true,
+        scene: ["spawnPositions", "friction", "padFriction", "mass", "randomize", "objectCount", "maxSteps"],
+        tasks: ["transfer", "stack", "kit", "return", "insert", "reach"],
+        objects: ["blocks", "cans", "fruit", "pegs", "bottles", "tiles", "spools", "mixed"],
+      },
       fidelity:
         "Velocity-limited kinematic servos with approximate collision proxies. Not a validated dynamics model; success here is not evidence of sim-to-real transfer.",
     };
@@ -456,8 +469,12 @@ const handlers = {
     return { devices: describeDevices(), safety: manifest.safety || null };
   },
 
-  reset({ scene = {}, goal = null, seed = 1 }) {
+  reset({ scene = {}, goal = null, tolerance = null, seed = 1 }) {
     if (!env) fail("No rig: call configure first.");
+    for (const key of ["at_m", "on_lateral_m", "on_vertical_m"])
+      if (tolerance?.[key] !== undefined && !(tolerance[key] > 0)) fail(`tolerance.${key} must be positive.`);
+    for (const key of ["spawn", "vary"])
+      if (key in scene) fail(`scene.${key} is expanded by the harness; send spawnPositions and physics values.`);
     env.reset({ ...scene, seed });
     const reach = env.config.task === "reach";
     const relations = goal
@@ -471,7 +488,9 @@ const handlers = {
       mark: "start",
       goal: relations,
       goalNames: new Set(relations.map(relationName)),
-      customGoal: !!goal,
+      // A task goal or tolerance means the harness judges success, not ARMATURE's criterion.
+      customGoal: !!goal || !!tolerance,
+      tolerance: tolerance || {},
       disturbed: null,
       relations: new Set(),
       milestones: env.objects.map(() => ({ grasped: false, lifted: false })),
@@ -519,6 +538,13 @@ const handlers = {
         })),
         home_tcp: env.model.homePoint.slice(),
         clearance_height_m: env.model.high,
+        tolerance: {
+          at_m: tolerance?.at_m ?? AT_TOLERANCE_M,
+          on_vertical_m: tolerance?.on_vertical_m ?? ON_VERTICAL_M,
+          on_lateral_m: tolerance?.on_lateral_m ?? null,
+          note:
+            "at: 3D distance from part centre to target. on: centre heights differ by the two half-heights within on_vertical_m, and centres are within on_lateral_m horizontally (null: half the lower part's grip width).",
+        },
       },
     };
   },

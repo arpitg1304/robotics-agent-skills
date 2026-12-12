@@ -17,11 +17,13 @@ The first backend is [ARMATURE](https://github.com/arpitg1304/armature), run hea
 
 ## Install
 
-Requires Python 3.10+, git and Node.js 22+. The package itself has no Python dependencies.
+Requires Python 3.10+, git and Node.js 22+. `rah` depends only on
+[robot-env-protocol](../robot-env-protocol/README.md), which has no dependencies of its own.
 
 ```bash
-pip install ./harness            # from a clone of this repository, or:
-pip install "git+https://github.com/arpitg1304/robotics-agent-skills#subdirectory=harness"
+pip install ./robot-env-protocol ./harness     # from a clone of this repository, or:
+pip install "robot-env-protocol @ git+https://github.com/arpitg1304/robotics-agent-skills#subdirectory=robot-env-protocol" \
+            "robot-harness @ git+https://github.com/arpitg1304/robotics-agent-skills#subdirectory=harness"
 
 rah setup armature               # clones ARMATURE into ~/.cache/robot-harness/armature,
                                  # runs npm ci, and builds the studio page (for watching,
@@ -34,6 +36,32 @@ rah doctor                       # confirms the backend loads
 too: point `ARMATURE_HOME` at it after running `npm ci` there.
 
 Without installing, `harness/bin/rah` runs the same CLI straight from a checkout.
+
+### MuJoCo backend (experimental)
+
+```bash
+rah setup mujoco                 # a separate Python environment with mujoco and numpy, and the
+                                 # MuJoCo Menagerie robot models, in ~/.cache/robot-harness
+rah run examples/tracker_pick_place/policy.py --rig mujoco-panda-bench --task stack-blocks
+```
+
+The same backend protocol, rigs, tasks and programs run on MuJoCo rigid-body physics with
+soft contacts, instead of ARMATURE's kinematic servos. `rah` itself stays free of
+dependencies: the backend runs in its own environment (`RAH_MUJOCO_PYTHON` and
+`MENAGERIE_HOME` override the locations). So far: the Menagerie Panda and SO-101, each on a bench
+with an object tracker (`mujoco-panda-bench`, `mujoco-so101-bench`) or with an overhead and a wrist
+RGB-D camera (`mujoco-so101-cameras` uses the SO-101's own wrist camera mount; the Panda's camera rig is
+(`mujoco-panda-cameras`, rendered by MuJoCo itself through the protocol's `capture`, about 25 ms
+a view and 0.6 s an episode), `transfer` and `stack` tasks with blocks, goal relations and
+tolerances, scattered and clustered layouts with varied physics, and blind runs. The SO-101 uses
+the same compact-bench layout as ARMATURE's (26 mm blocks, 60 mm apart), so tasks and programs
+carry over. On the Panda the reference policies for both rigs solve `transfer-blocks` and
+`stack-blocks` 10/10 unmodified. Not yet: parts other than blocks, replay and watching.
+
+Contact parameters were set by measurement, not identified against a real robot: flat
+fingertip pads the size of a Panda's, a stiff contact model (a 5 ms time constant, against
+MuJoCo's default 20 ms, which let a held block creep a centimetre in a fast carry), and a jaw that
+adds about 10 N of grip per millimetre past contact.
 
 ## Quick start
 
@@ -213,6 +241,35 @@ recorded object positions and says so if they diverge. For tasks with their own 
 studio may end the episode by its built-in rule before the recording does; the viewer
 reports that too.
 
+### Task files
+
+A task is a JSON file: `name`, `instruction`, `scene`, optional `goal` and `tolerance`, and
+`seeds`. `scene` is passed to ARMATURE (`task`, `object`, `objectCount`, `randomize`,
+`maxSteps`, `friction`, `mass`, ...), plus two settings the harness expands per seed, so the
+same seed always gives the same scene:
+
+| Setting | What it does |
+| --- | --- |
+| `spawn: {kind: "scatter", region, min_gap_m, clear_of_targets_m}` | Parts start at random positions inside `region` (per robot: `{"panda": {"x": [lo, hi], "z": [lo, hi]}}`), at least `min_gap_m` apart edge to edge and `clear_of_targets_m` from every target |
+| `spawn: {kind: "cluster", region, gap_m: [lo, hi], clear_of_targets_m}` | Parts start packed together: each next to another along x or z with an edge gap in `gap_m`, so an open jaw can hit a neighbour |
+| `vary: {friction: [lo, hi], padFriction: [lo, hi], mass: [lo, hi]}` | Surface friction, finger-pad friction and part mass drawn per seed |
+| `tolerance: {at_m, on_lateral_m, on_vertical_m}` (top level) | How close counts as placed. Defaults: 18 mm for `at`; for `on`, 8 mm vertically and half the lower part's grip width laterally. Published to the program in `layout.tolerance`. Camera rigs and watched runs mirror the ARMATURE studio, which ends an episode by its own 18 mm rule, so they refuse an `at_m` below 18 mm |
+
+A camera rig can degrade its sensor with `peripherals.cameras.noise`: `depth_sigma_m`,
+`depth_sigma_per_m2` (noise growing with range), `depth_bias_m` (an offset shared by one
+capture), `dropout`, `edge_dropout` (holes on depth edges), `segment_edge_px` (ragged
+segment boundaries) and `segment_miss` (object pixels left as background). The noise is
+drawn per seed and per capture. `armature-panda-cameras-noisy` uses it.
+
+### Blind runs
+
+In simulation the evaluator knows where every part is, and a developer who reads that can fit
+a program to ground truth that a real cell never reports. `rah run --blind` and
+`rah verify --blind` give the developer only what hardware would: success, steps, the last
+step entered, errors and safety stops, the program's own logs and the robot's own readings.
+Goal errors, stage progress, the relation timeline, belief scores, object positions and
+replays go to `runs/.sealed/<run>/` for whoever judges the result.
+
 ### Dev and held-out seeds
 
 `rah run` uses a task's dev seeds and is what the agent iterates against. `rah verify` uses
@@ -244,31 +301,34 @@ and nothing here is evidence that the code transfers to hardware.
 
 ## Backend protocol
 
-A backend is any executable that reads one JSON request per line on stdin and writes one
-JSON response per line on stdout: `{"ok": true, "result": {...}}` or
-`{"ok": false, "error": "..."}`.
+`rah` talks to simulators through [robot-env-protocol](../robot-env-protocol/README.md), a small
+JSON-lines protocol kept in its own package so any simulator or robot can connect to any harness.
+It has a device channel, which is all a program sees, and a separate evaluator channel with
+ground truth for scoring. The specification is
+[robot-env-protocol/PROTOCOL.md](../robot-env-protocol/PROTOCOL.md); the ARMATURE and MuJoCo
+adapters live there too.
 
-| `op` | Fields | Result |
-| --- | --- | --- |
-| `hello` | | `protocol`, backend name and version, fidelity statement |
-| `configure` | `rig` | `devices`, `safety` |
-| `reset` | `scene`, `goal`, `seed` | public episode context (`layout`, `step_budget`) |
-| `read` | `device` | latest sample with `stamp` |
-| `write` | `device`, `command` | |
-| `call` | `device`, `method`, `params` | service result |
-| `step` | `n` | `step`, `stamp`, `done` |
-| `mark` | `label` | |
-| `claim` | `kind`, ... | (scored, nothing returned) |
-| `finish` | | `report`, `trace`, optional `replay` |
+On top of the protocol, `rah` adds:
+- rigs and tasks;
+- scene expansion (`spawn`, `vary`), so a seed gives the same scene on every backend;
+- camera privacy and noise;
+- blind runs, the policy runtime, reports and ledgers.
 
-Point a rig at another implementation with `"backend": {"type": "command", "argv": [...]}`.
-That is the route to other simulators, a ROS 2 graph, or hardware.
+To connect another simulator, a ROS 2 graph or hardware, write an adapter, point a rig at it
+with `"backend": {"type": "command", "argv": [...]}`, and check it:
+
+```bash
+rah conformance --rig my-rig.json
+```
 
 ## Tests
 
 ```bash
-cd harness && python3 -m unittest discover -s tests     # backend tests skip if ARMATURE is not found
+cd harness && python3 -m unittest discover -s tests     # backend tests skip if a backend is not installed
 ```
+
+[TESTING.md](TESTING.md) walks through the main features by hand, with the expected result of
+each step.
 
 ## Licensing
 

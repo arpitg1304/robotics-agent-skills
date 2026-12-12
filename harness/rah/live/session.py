@@ -28,10 +28,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import robot_env_protocol
+
 from ..backend import PACKAGE_DIR, Backend, BackendError, resolve_armature_home
 from ..rig import EpisodeOver, Rig
-from ..runner import app_digest, mark_early_return
-from .camera import decode_capture, encode_view
+from ..runner import SEALED_DIR, app_digest, blind_report, blind_summary, blind_trace_row, mark_early_return
+from .camera import add_noise, decode_backend_capture, decode_capture, encode_view
+
+# ARMATURE's own placement tolerance; the studio ends its episode when every part is inside it.
+STUDIO_AT_TOLERANCE_M = 0.018
 
 VIEWER = PACKAGE_DIR / "viewer" / "live.html"
 BROWSER = Path(__file__).resolve().parent / "browser.mjs"
@@ -105,6 +110,7 @@ class LiveSession:
         # Keyframes cost a camera capture before and after every step: on when watched, off in
         # batch runs unless asked for.
         self.keyframes = self.watched if keyframes is None else keyframes
+        self.blind = False  # set by run_policy: report only what a real cell would
         self.channel = BrowserChannel()
         self.events: list[dict] = []
         self._events_lock = threading.Lock()
@@ -116,8 +122,12 @@ class LiveSession:
         self._pending_actions: list = []
         cameras = manifest.get("peripherals", {}).get("cameras")
         self.camera_spec = cameras or None
-        # The studio is needed to show the run, to record frames, or to render camera images.
-        self.use_browser = self.watched or frames > 0 or self.camera_spec is not None
+        # Whether the browser studio is needed is decided in start(), once the backend has said what
+        # it can do: it is needed to show the run, to record frames, or to render camera images
+        # for a backend that has no `capture` of its own.
+        self.use_browser = self.watched or frames > 0
+        self.backend_captures = False
+        self.server = None
         self.browser = None
 
     # -- events for the page --
@@ -134,14 +144,32 @@ class LiveSession:
 
     def start(self) -> str:
         self.studio = None
+        self.backend = Backend(self.manifest["backend"])
+        # Older backends do not declare capabilities; they are browser-mirrored, like ARMATURE.
+        capabilities = self.backend.capabilities
+        self.backend_captures = bool(capabilities.get("capture"))
+        self.use_browser = self.watched or self.frame_every > 0 or (self.camera_spec is not None and not self.backend_captures)
+        if self.use_browser and not capabilities.get("mirror"):
+            raise BackendError(
+                f"The {self.backend.info.get('backend')} backend cannot be watched or recorded in the browser studio "
+                "yet; run it in batch (`rah run`, `rah verify`) without --frames.")
         if self.use_browser:
+            at_m = (self.task.get("tolerance") or {}).get("at_m")
+            if at_m is not None and at_m < STUDIO_AT_TOLERANCE_M:
+                # The studio mirror ends its episode by ARMATURE's built-in rule (every part within
+                # 18 mm of its target, gripper open). With a tighter task tolerance it would stop
+                # rendering while the episode is still running, so refuse up front.
+                raise BackendError(
+                    f"Task '{self.task['name']}' sets tolerance.at_m = {at_m}, tighter than the "
+                    f"{STUDIO_AT_TOLERANCE_M * 1000:.0f} mm at which the ARMATURE studio ends an "
+                    "episode by itself. Camera rigs and watched runs mirror the studio, so they "
+                    "cannot run it; use a bench rig, or a tolerance of at least 18 mm.")
             home = resolve_armature_home(self.manifest["backend"].get("home"))
             self.studio = home / STUDIO_BUILD
             if not self.studio.is_file():
                 raise BackendError(
                     f"{self.studio} not found. Run `rah setup armature` (it builds the studio page), which "
                     "watching a run and rigs with cameras need.")
-        self.backend = Backend(self.manifest["backend"])
         self.rig = Rig(self.backend, self.manifest)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -157,7 +185,7 @@ class LiveSession:
         if not self.channel.connected.wait(90):
             raise BackendError("The studio page did not connect. " + _tail(self.browser))
         self.channel.request("ready", timeout=120)
-        if self.camera_spec:
+        if self.camera_spec and not self.backend_captures:
             self.channel.request("cameras", width=self.camera_spec.get("width", 640),
                                  height=self.camera_spec.get("height", 480))
         self.emit("session", rig=self.manifest["name"], task=self.task["name"],
@@ -166,7 +194,9 @@ class LiveSession:
         return url
 
     def close(self) -> None:
-        closers = [self.server.shutdown, self.server.server_close, self.backend.close]
+        closers = [self.backend.close] if self.backend is not None else []
+        if self.server is not None:
+            closers = [self.server.shutdown, self.server.server_close, *closers]
         if self.browser is not None:
             closers = [lambda: self.browser.stdin.close(), lambda: self.browser.wait(10), *closers]
         for closer in closers:
@@ -191,6 +221,13 @@ class LiveSession:
                     "resolution": [self.camera_spec.get("width", 640), self.camera_spec.get("height", 480)],
                     "note": "Ideal pinhole RGB-D with class-agnostic segmentation: no labels, no object poses.",
                 }
+                noise = self.camera_spec.get("noise")
+                if noise:
+                    devices[name]["note"] = ("Pinhole RGB-D with class-agnostic segmentation (no labels, no object "
+                                             "poses), degraded like a real sensor: depth noise growing with range, an "
+                                             "offset per capture, holes on edges, ragged segments and missed pixels. "
+                                             "Different on every look.")
+                    devices[name]["noise"] = dict(noise)
         return devices
 
     # -- episodes --
@@ -208,7 +245,8 @@ class LiveSession:
                             "views": 0, "log": []}
         self.emit("episode_start", seed=seed, context=context)
         # The policy imports `rah.policy`; make the package importable when rah runs from a checkout.
-        path = os.pathsep.join(filter(None, [str(PACKAGE_DIR.parent), os.environ.get("PYTHONPATH")]))
+        path = os.pathsep.join(filter(None, [str(PACKAGE_DIR.parent), str(Path(robot_env_protocol.__file__).parent.parent),
+                                             os.environ.get("PYTHONPATH")]))
         env = {**os.environ, "RAH_LIVE_URL": self._url(), "RAH_SEED": str(seed), "PYTHONUNBUFFERED": "1",
                "PYTHONPATH": path}
         started = time.monotonic()
@@ -244,7 +282,8 @@ class LiveSession:
             report["timing"] = self.episode.get("timing", {})
             self._write_episode(directory, result)
             self.episode = None
-        self.emit("episode_end", seed=seed, report=_public_report(report))
+        public = blind_report(report) if self.blind else _public_report(report)
+        self.emit("episode_end", seed=seed, report=public)
         return {"report": report, "trace": result["trace"], "replay": result.get("replay")}
 
     def _public_context(self) -> dict:
@@ -470,8 +509,10 @@ class LiveSession:
         if not self.camera_spec:
             raise PolicyError("This rig has no cameras. Use a camera rig (rah list).")
         self._flush()
-        raw = self._browser("capture", camera=camera)
-        view = decode_capture(base64.b64decode(raw["zip"]), self.episode["seed"])
+        view = self._capture(camera)
+        noise = self.camera_spec.get("noise")
+        if noise:
+            view = add_noise(view, noise, self.episode["seed"], self.episode["views"])
         self.episode["views"] += 1
         return encode_view(view)
 
@@ -514,14 +555,23 @@ class LiveSession:
         self.emit("step_end", **{k: v for k, v in step.items() if k not in ("begin",)})
         return {}
 
+    def _capture(self, camera: str) -> dict:
+        """A camera view with the privileged parts removed, from the backend or the studio."""
+        if self.backend_captures:
+            if camera not in self.camera_spec.get("names", ["overhead", "wrist"]):
+                raise PolicyError(f"No camera '{camera}' on this rig: {', '.join(self.camera_spec.get('names', []))}.")
+            return decode_backend_capture(self.backend.request("capture", camera=camera), self.episode["seed"])
+        raw = self._browser("capture", camera=camera)
+        return decode_capture(base64.b64decode(raw["zip"]), self.episode["seed"])
+
     def _keyframe(self, name: str, when: str):
         if not (self.keyframes and self.camera_spec) or self.rig.done:
             return None
+        names = self.camera_spec.get("names", ["overhead"])
         try:
-            raw = self._browser("capture", camera="overhead")
-        except BackendError:
+            view = self._capture("overhead" if "overhead" in names else names[0])
+        except (BackendError, PolicyError):
             return None
-        view = decode_capture(base64.b64decode(raw["zip"]), self.episode["seed"])
         index = len(self.episode["steps"]) + len(self.episode["open"])
         file = f"episode-{self.episode['seed']}/keyframes/{index:03d}-{when}.png"
         (self.out_dir / file).parent.mkdir(exist_ok=True)
@@ -618,27 +668,41 @@ def _handler(session: LiveSession):
     return Handler
 
 
-def _save_episode(out_dir: Path, manifest: dict, task: dict, seed: int, episode: dict) -> dict:
+def _sealed(out_dir: Path) -> Path:
+    """Where a blind run keeps the evaluator's ground truth: beside the runs, not inside one."""
+    return out_dir.parent / SEALED_DIR / out_dir.name
+
+
+def _save_episode(out_dir: Path, manifest: dict, task: dict, seed: int, episode: dict,
+                  blind: bool = False) -> dict:
     directory = out_dir / f"episode-{seed}"
-    with (directory / "trace.jsonl").open("w", encoding="utf-8") as handle:
+    full = _sealed(out_dir) if blind else out_dir
+    if blind:
+        (full / f"episode-{seed}").mkdir(parents=True, exist_ok=True)
+        with (directory / "trace.jsonl").open("w", encoding="utf-8") as handle:
+            for row in episode["trace"]:
+                handle.write(json.dumps(blind_trace_row(row)) + "\n")
+    with (full / f"episode-{seed}" / "trace.jsonl").open("w", encoding="utf-8") as handle:
         for row in episode["trace"]:
             handle.write(json.dumps(row) + "\n")
     if episode["replay"]:
         replay = {"rig": manifest["name"], "task": task["name"], "instruction": task["instruction"],
                   "seed": seed, **episode["replay"], "report": episode["report"],
                   "checkpoints": [[row["step"], row["objects"]] for row in episode["trace"]]}
-        (out_dir / f"episode-{seed}.replay.json").write_text(json.dumps(replay), encoding="utf-8")
+        (full / f"episode-{seed}.replay.json").write_text(json.dumps(replay), encoding="utf-8")
     return episode["report"]
 
 
 def run_policy(manifest: dict, task: dict, policy: str, seeds: list[int], out_dir: Path, *, headless: bool,
                speed: float, step_mode: bool, timeout_s: float, split: str, note: str, keep_open: bool,
                record: Path | None = None, frames: int = 0, keyframes: bool | None = None,
-               jobs: int = 1) -> dict:
+               jobs: int = 1, blind: bool = False) -> dict:
     """Run a policy program once per seed and write the run directory.
 
     Watched (not headless, or recording): one session, episodes in order, a live page.
     Batch (headless): up to `jobs` sessions side by side, each with its own simulator.
+    Blind: the run directory gets only what a real cell would report; the evaluator's ground
+    truth goes to `<runs>/.sealed/<run>/` (see `runner.blind_report`).
     """
     policy_path = Path(policy).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -647,8 +711,10 @@ def run_policy(manifest: dict, task: dict, policy: str, seeds: list[int], out_di
     jobs = 1 if watched else max(1, min(jobs, len(seeds)))
 
     def new_session() -> LiveSession:
-        return LiveSession(manifest, task, out_dir, headless=headless, speed=speed, step_mode=step_mode,
+        made = LiveSession(manifest, task, out_dir, headless=headless, speed=speed, step_mode=step_mode,
                            record=record, frames=frames, keyframes=keyframes)
+        made.blind = blind
+        return made
 
     reports: dict[int, dict] = {}
     session = new_session()
@@ -660,7 +726,7 @@ def run_policy(manifest: dict, task: dict, policy: str, seeds: list[int], out_di
         if jobs == 1:
             for seed in seeds:
                 episode = session.run_episode(seed, command, policy_path.parent, timeout_s)
-                reports[seed] = _save_episode(out_dir, manifest, task, seed, episode)
+                reports[seed] = _save_episode(out_dir, manifest, task, seed, episode, blind)
         else:
             pending: queue.Queue = queue.Queue()
             for seed in seeds:
@@ -679,7 +745,7 @@ def run_policy(manifest: dict, task: dict, policy: str, seeds: list[int], out_di
                         except queue.Empty:
                             return
                         episode = mine.run_episode(seed, command, policy_path.parent, timeout_s)
-                        reports[seed] = _save_episode(out_dir, manifest, task, seed, episode)
+                        reports[seed] = _save_episode(out_dir, manifest, task, seed, episode, blind)
                 except BaseException as error:  # noqa: BLE001 - reported from the main thread
                     errors.append(error)
                 finally:
@@ -705,11 +771,19 @@ def run_policy(manifest: dict, task: dict, policy: str, seeds: list[int], out_di
             "mean_progress": round(sum(e["progress"] for e in episodes) / len(episodes), 3),
             "episodes": episodes,
         }
-        (out_dir / "report.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "run": out_dir.name,
                  **{k: summary[k] for k in ("rig", "task", "split", "app_digest", "note", "succeeded", "mean_progress")},
                  "mode": mode, "episodes": len(episodes),
                  "outcomes": {str(e["seed"]): e["outcome"] for e in episodes}}
+        if blind:
+            sealed = _sealed(out_dir)
+            (sealed / "report.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+            with (sealed.parent / "ledger.jsonl").open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps({**entry, "blind": True}) + "\n")
+            summary = blind_summary(summary)
+            entry = {**{k: v for k, v in entry.items() if k != "mean_progress"}, "blind": True,
+                     "outcomes": {str(e["seed"]): e["outcome"] for e in summary["episodes"]}}
+        (out_dir / "report.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         with (out_dir.parent / "ledger.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry) + "\n")
         session.emit("session_end", succeeded=summary["succeeded"], episodes=len(episodes))

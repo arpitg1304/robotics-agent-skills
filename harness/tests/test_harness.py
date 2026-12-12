@@ -16,6 +16,7 @@ from pathlib import Path
 
 HARNESS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HARNESS))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "robot-env-protocol"))
 
 from rah.backend import Backend, BackendError, _checkout_siblings, resolve_armature_home  # noqa: E402
 from rah.cli import main as rah_main  # noqa: E402
@@ -209,10 +210,68 @@ class ArmatureBackendTests(unittest.TestCase):
         self.assertEqual(beliefs["wrong"], 1)
         self.assertGreater(beliefs["max_position_error_m"], 0.5)
 
+    def test_backend_conforms_to_the_protocol(self):
+        from robot_env_protocol.conformance import run as run_conformance
+        results = {r.check: (r.status, r.detail) for r in run_conformance(self.manifest)}
+        self.assertNotIn("FAIL", [status for status, _ in results.values()], results)
+
     def test_unknown_goal_is_rejected(self):
         task = {**self.task, "goal": [{"rel": "at", "a": "object_9", "b": "target_0"}]}
         with self.assertRaisesRegex(BackendError, "object_9"):
             self.rig._begin(task, 1)
+
+    def spawned(self, task, seed):
+        """Where the parts start and the physics used, from the tracker and the mirror config."""
+        self.rig._begin(task, seed)
+        config = self.backend.request("mirror")["config"]
+        world = [o["position"] for o in self.rig.read("tracker")["objects"]]
+        self.rig._finish()
+        return config, world
+
+    def test_scattered_layout_is_per_seed_and_clear_of_targets(self):
+        task = load_task("transfer-scattered")
+        first, _ = self.spawned(task, 3)
+        again, _ = self.spawned(task, 3)
+        other, _ = self.spawned(task, 4)
+        self.assertEqual(first["spawnPositions"], again["spawnPositions"])
+        self.assertEqual(first["friction"], again["friction"])
+        self.assertNotEqual(first["spawnPositions"], other["spawnPositions"])
+        lo, hi = task["scene"]["vary"]["friction"]
+        self.assertTrue(lo <= first["friction"] <= hi)
+        self.rig._begin(task, 3)
+        targets = [t["position"] for t in self.rig.task["layout"]["targets"]]
+        self.rig._finish()
+        for x, _, z in first["spawnPositions"]:
+            for t in targets:
+                self.assertGreaterEqual(((x - t[0]) ** 2 + (z - t[2]) ** 2) ** 0.5, 0.04)
+
+    def test_cluster_puts_each_part_next_to_another(self):
+        task = load_task("transfer-cluster")
+        lo, hi = task["scene"]["spawn"]["gap_m"]
+        for seed in (1, 2, 3):
+            config, _ = self.spawned(task, seed)
+            parts = config["spawnPositions"]
+            for i, (x, _, z) in enumerate(parts):
+                # Blocks are 40 mm wide: the nearest neighbour's edge is within the gap range.
+                gaps = [max(abs(x - q[0]), abs(z - q[2])) - 0.04 for k, q in enumerate(parts) if k != i]
+                self.assertLess(min(gaps), hi + 0.01)
+                self.assertGreater(min(gaps), lo - 0.001)
+
+    def test_task_tolerance_is_published_and_judged(self):
+        task = {**self.task, "tolerance": {"at_m": 0.001}}
+        self.rig._begin(task, 1)
+        self.assertEqual(self.rig.task["layout"]["tolerance"]["at_m"], 0.001)
+        self.rig._finish()
+        with self.assertRaisesRegex(BackendError, "at_m must be positive"):
+            self.rig._begin({**self.task, "tolerance": {"at_m": 0}}, 1)
+
+    def test_unknown_scene_extension_is_rejected(self):
+        scene = {**self.task["scene"], "vary": {"gravity": [1, 2]}}
+        with self.assertRaisesRegex(BackendError, "vary.gravity"):
+            self.rig._begin({**self.task, "scene": scene}, 1)
+        scene = {**self.task["scene"], "spawn": {"kind": "scatter", "region": {"so101": {"x": [0, 1], "z": [0, 1]}}}}
+        with self.assertRaisesRegex(BackendError, "no entry for robot 'panda'"):
+            self.rig._begin({**self.task, "scene": scene}, 1)
 
 
 @unittest.skipUnless(ARMATURE, "ARMATURE checkout not found (set ARMATURE_HOME)")
@@ -280,3 +339,206 @@ class EndToEndTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+try:
+    from rah.backend import resolve_mujoco  # noqa: E402
+
+    resolve_mujoco({})
+    MUJOCO = True
+except BackendError:
+    MUJOCO = False
+
+
+@unittest.skipUnless(MUJOCO, "MuJoCo backend not installed (rah setup mujoco)")
+class MujocoBackendTests(unittest.TestCase):
+    def setUp(self):
+        self.manifest = load_rig("mujoco-panda-bench")
+        self.backend = Backend(self.manifest["backend"])
+        self.addCleanup(self.backend.close)
+        self.rig = Rig(self.backend, self.manifest)
+
+    def test_speaks_the_same_device_interface(self):
+        self.assertEqual(set(self.rig.devices), {"arm", "gripper", "tracker"})
+        self.assertEqual(len(self.rig.devices["arm"]["joints"]), 7)
+        self.rig._begin(load_task("transfer-blocks"), 1)
+        self.assertEqual([round(v, 3) for v in self.rig.read("arm")["tcp"]], self.rig.task["layout"]["home_tcp"])
+        self.assertAlmostEqual(self.rig.read("gripper")["position"], self.rig.devices["gripper"]["open"], places=3)
+
+    def test_world_is_y_up_and_the_tracker_mount_matches_the_policy_library(self):
+        from rah.policy import mount_to_world
+        self.rig._begin(load_task("transfer-blocks"), 1)
+        sample = self.rig.read("tracker")["objects"][0]["position"]
+        world = mount_to_world(self.rig.devices["tracker"]["mount"], sample)
+        self.assertAlmostEqual(world[1], 0.02, delta=0.003)  # a 40 mm block resting on the bench
+        self.assertAlmostEqual(world[0], 0.02, delta=0.03)   # in the spawn row
+
+    def test_ik_reaches_with_the_tool_down(self):
+        self.rig._begin(load_task("transfer-blocks"), 1)
+        solution = self.rig.call("arm", "ik", position=[0.1, 0.1, 0.1])
+        self.assertLess(solution["residual"], 1e-3)
+        self.assertLess(max(abs(a - b) for a, b in zip(self.rig.call("arm", "fk", position=solution["position"])["tcp"],
+                                                         [0.1, 0.1, 0.1])), 1e-3)
+
+    def test_same_seed_reproduces(self):
+        samples = []
+        for _ in range(2):
+            self.rig._begin(load_task("stack-blocks"), 4)
+            q = self.rig.call("arm", "ik", position=[0.05, 0.15, 0.0])["position"]
+            self.rig.write("arm", position=q)
+            self.rig.step(20)
+            samples.append((self.rig.read("arm"), self.rig.read("tracker")))
+            self.rig._finish()
+        self.assertEqual(samples[0], samples[1])
+
+    def test_unsupported_scene_is_refused(self):
+        task = load_task("transfer-blocks")
+        with self.assertRaisesRegex(BackendError, "supports objects"):
+            self.rig._begin({**task, "scene": {**task["scene"], "object": "cans"}}, 1)
+
+    def test_generated_scenes_match_the_armature_layouts(self):
+        """Scenes are expanded by the harness, so a seed gives the same layout on every backend."""
+        self.rig._begin(load_task("transfer-cluster"), 1)
+        config = self.rig._finish()["trace"][0]["objects"]
+        # Seed 1 of transfer-cluster, as the ARMATURE bridge generated it before generation moved to rah.
+        expected = [[0.089, -0.176], [0.094, -0.124], [0.085, -0.225]]
+        self.assertEqual([[round(p[0], 3), round(p[2], 3)] for p in config], expected)
+
+    def test_reference_policy_solves_a_task(self):
+        from rah.live.session import run_policy
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = run_policy(self.manifest, load_task("stack-blocks"),
+                                 str(HARNESS / "examples" / "tracker_pick_place" / "policy.py"), [1, 2],
+                                 Path(tmp) / "runs" / "r", headless=True, speed=0, step_mode=False, timeout_s=120,
+                                 split="dev", note="", keep_open=False, jobs=2)
+        self.assertEqual(summary["succeeded"], 2)
+
+
+@unittest.skipUnless(MUJOCO, "MuJoCo backend not installed (rah setup mujoco)")
+class MujocoCameraTests(unittest.TestCase):
+    def setUp(self):
+        self.manifest = load_rig("mujoco-panda-cameras")
+        self.backend = Backend(self.manifest["backend"])
+        self.addCleanup(self.backend.close)
+        self.rig = Rig(self.backend, self.manifest)
+
+    def test_backend_declares_capture(self):
+        self.assertTrue(self.backend.info["capabilities"]["capture"])
+        self.assertFalse(self.backend.info["capabilities"]["mirror"])
+
+    def test_capture_is_calibrated(self):
+        """A part's true centre projects onto that part's pixels, and depth there matches geometry."""
+        import array
+        import base64
+        from rah.policy import View
+        self.rig._begin(load_task("transfer-blocks"), 2)
+        park = self.rig.call("arm", "ik", position=[-0.2, 0.45, 0.0])["position"]  # out of the camera's view
+        self.rig.write("arm", position=park)
+        self.rig.step(60)
+        raw = self.backend.request("capture", camera="overhead")
+        depth, segments = array.array("f"), array.array("I")
+        depth.frombytes(base64.b64decode(raw["depth"]))
+        segments.frombytes(base64.b64decode(raw["segments"]))
+        view = View(raw["camera"], raw["width"], raw["height"], raw["K"], raw["world_from_optical"], raw["step"],
+                    depth, segments, base64.b64decode(raw["rgb_png"]))
+        self.rig._finish()
+        self.rig._begin(load_task("transfer-blocks"), 2)  # same seed: the parts are where they were
+        truth = [o["position"] for o in self._world_objects()]
+        for i, centre in enumerate(truth):
+            top = [centre[0], centre[1] + 0.02, centre[2]]
+            u, v = view.world_to_pixel(top)
+            index = int(v) * view.width + int(u)
+            self.assertEqual(view.segments[index], 10 + i)
+            back = view.pixel_to_world(u, v, view.depth[index])
+            self.assertLess(max(abs(a - b) for a, b in zip(back, top)), 0.002)
+
+    def _world_objects(self):
+        # The camera rig has no tracker; read ground truth from the evaluator's trace instead.
+        trace = self.rig._finish()["trace"]
+        return [{"position": p} for p in trace[0]["objects"]]
+
+    def test_camera_policy_runs_through_backend_capture(self):
+        from rah.live.session import run_policy
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = run_policy(self.manifest, load_task("stack-blocks"),
+                                 str(HARNESS / "examples" / "camera_stack" / "policy.py"), [1, 2],
+                                 Path(tmp) / "runs" / "r", headless=True, speed=0, step_mode=False, timeout_s=120,
+                                 split="dev", note="", keep_open=False, jobs=2)
+        self.assertEqual(summary["succeeded"], 2)
+        for episode in summary["episodes"]:
+            self.assertLess(episode["beliefs"]["max_position_error_m"], 0.003)
+
+    def test_keyframes_fall_back_to_a_camera_the_rig_has(self):
+        """A rig without an 'overhead' camera still records keyframes, and never fails a step over one."""
+        from rah.live.session import run_policy
+        rig = json.loads(json.dumps(self.manifest))
+        rig["peripherals"]["cameras"]["names"] = ["wrist"]
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp) / "policy.py"
+            program.write_text("from rah import policy as p\n"
+                               "def main(ctx):\n"
+                               "    with p.step('look') as s:\n"
+                               "        s.require('a view', p.look('wrist').width == 640)\n"
+                               "p.run(main)\n")
+            summary = run_policy(rig, load_task("stack-blocks"), str(program), [1], Path(tmp) / "runs" / "r",
+                                 headless=True, speed=0, step_mode=False, timeout_s=60, split="dev", note="",
+                                 keep_open=False, keyframes=True)
+            episode = summary["episodes"][0]
+            self.assertEqual(episode["first_failed_step"], None)
+            self.assertTrue(list((Path(tmp) / "runs" / "r" / "episode-1" / "keyframes").glob("*.png")))
+
+    def test_watching_is_refused_without_a_studio(self):
+        from rah.live.session import LiveSession
+        session = LiveSession(self.manifest, load_task("stack-blocks"), Path(tempfile.mkdtemp()), headless=False,
+                              speed=1, step_mode=False)
+        try:
+            with self.assertRaisesRegex(BackendError, "cannot be watched"):
+                session.start()
+        finally:
+            session.close()
+
+
+@unittest.skipUnless(MUJOCO, "MuJoCo backend not installed (rah setup mujoco)")
+class MujocoSo101Tests(unittest.TestCase):
+    def setUp(self):
+        self.manifest = load_rig("mujoco-so101-bench")
+        self.backend = Backend(self.manifest["backend"])
+        self.addCleanup(self.backend.close)
+        self.rig = Rig(self.backend, self.manifest)
+
+    def test_five_joints_and_a_revolute_jaw(self):
+        self.assertEqual(len(self.rig.devices["arm"]["joints"]), 5)
+        gripper = self.rig.devices["gripper"]
+        self.assertEqual((gripper["type"], gripper["unit"]), ("revolute_jaw", "rad"))
+        self.rig._begin(load_task("transfer-blocks"), 1)
+        layout = self.rig.task["layout"]
+        self.assertAlmostEqual(layout["parts"][0]["height_m"], 0.026)  # the compact bench's scaled blocks
+        self.assertEqual([round(v, 3) for v in self.rig.read("arm")["tcp"]], layout["home_tcp"])
+        self.assertAlmostEqual(self.rig.read("gripper")["position"], gripper["open"], places=2)
+
+    def test_ik_reaches_the_stack_with_the_tool_down(self):
+        self.rig._begin(load_task("stack-blocks"), 1)
+        top = self.rig.task["layout"]["targets"][2]["position"]
+        solution = self.rig.call("arm", "ik", position=top)
+        self.assertLess(solution["residual"], 1e-3)
+        self.rig.write("arm", position=solution["position"])
+        self.rig.step(60)
+        self.assertLess(max(abs(a - b) for a, b in zip(self.rig.read("arm")["tcp"], top)), 0.003)
+
+    def test_jaw_closes_on_a_part(self):
+        self.rig._begin(load_task("transfer-blocks"), 1)
+        from rah.policy import mount_to_world
+        tracker = self.rig.devices["tracker"]
+        part = mount_to_world(tracker["mount"], self.rig.read("tracker")["objects"][0]["position"])
+        for target in ([part[0], 0.06, part[2]], part):
+            self.rig.write("arm", position=self.rig.call("arm", "ik", position=target)["position"])
+            self.rig.step(45)
+        self.rig.write("gripper", position=self.rig.devices["gripper"]["closed"])
+        self.rig.step(45)
+        self.assertTrue(self.rig.read("gripper")["object_detected"])
+        self.rig.write("arm", position=self.rig.call("arm", "ik", position=[part[0], 0.065, part[2]])["position"])
+        self.rig.step(45)
+        lifted = mount_to_world(tracker["mount"], self.rig.read("tracker")["objects"][0]["position"])
+        self.assertGreater(lifted[1], part[1] + 0.03)  # the jaw carried the part up with it
+
+

@@ -24,15 +24,18 @@ images, a few seconds per episode).
 
 `ctx.layout` has `goal` (relations such as `{"rel": "at", "a": "object_0", "b": "target_0"}`),
 `targets` (`name`, `position` = the object's centre when placed), `parts` (`name`, `height_m`,
-`grip_width_m`, `appearance: {colour, rgb_hex}`), `clearance_height_m` and `home_tcp`.
+`grip_width_m`, `appearance: {colour, rgb_hex}`), `clearance_height_m`, `home_tcp` and
+`tolerance` (`at_m`, `on_vertical_m`, `on_lateral_m`: how close counts as placed).
 `ctx.part(name)`, `ctx.target(name)`, `ctx.devices` (descriptors: gripper `open`/`closed`,
 units, limits) and `ctx.safety` (workspace envelope) are also there.
 
 Success is judged with every goal relation holding, the gripper open and the parts at rest;
 the episode ends the moment that is true, and any primitive then raises `p.EpisodeOver`
-(`run` handles it). `at(object, target)` holds when the object's centre is within 18 mm of the
-target position, so a part that starts inside that distance already counts as placed, and an
-episode can end as a success before the policy has moved it.
+(`run` handles it). `at(object, target)` holds when the object's centre is within
+`tolerance.at_m` of the target position (18 mm unless the task sets it), so a part that starts
+inside that distance already counts as placed, and an episode can end as a success before the
+policy has moved it. Some tasks scatter or cluster the parts, or vary their mass and friction,
+per seed: read the instruction (`rah show task <name>`).
 
 ## Facts about the simulated rigs
 
@@ -43,8 +46,13 @@ These cost a development run each to discover, so they are written down here:
   back toward the arm's base before an overhead look (on the Panda, a tool position of
   `[-0.2, 0.45, 0.0]` clears the bench in about 25 steps), and accept a part only when no robot
   pixels touch its segment (`policy-perception`).
-- **The gripper descriptor's `closed` is the jaw's limit, not a grasp setting.** Closing a
-  part to `closed` squeezes it too hard. Use `p.close_until_contact`.
+- **The gripper descriptor's `closed` is not a grasp setting, and not the jaw's limit.** It is
+  a nominal closed position (the limits are `lower` and `upper`). Closing a part to `closed`
+  can squeeze it too hard, or not reach a part narrower than it. Use `p.close_until_contact`,
+  which stops at `closed` unless you pass `limit`.
+- **Some rigs degrade their cameras** (`rah show rig <name>`: `peripherals.cameras.noise`):
+  depth noise that grows with range, an offset shared by a whole capture, holes (most on
+  edges), ragged segment boundaries and missed object pixels, different on every look.
 - **Grip is a narrow window here.** How far the jaw closes past first contact decides whether
   a held part stays put, sinks in the jaws or is squeezed out. With the Panda reference policy
   on 20 seeds of `stack-blocks`: 0 mm past contact 2/20, 1 mm 19/20, 3 mm 8/20. The window
@@ -121,6 +129,16 @@ runs/ledger.jsonl                      every run: code digest, note, per-seed ou
 ```
 
 Read `first_failed_step` and that step's record first.
+
+**Blind runs** (`rah run ... --blind`, `rah verify ... --blind`) report what a real cell would:
+per episode `success`, an outcome an operator could tell without ground truth (`success`,
+`failed`, `app_error`, `safety_violation`, `out_of_budget`, `returned_early`), steps used,
+the last step entered, `policy_steps`, and the policy's own logs. The trace keeps the robot's
+joints, tool position and contact signal, but not object positions; goal errors, progress, the
+relation timeline and belief scores are not reported. To learn why an episode failed, measure
+it in the policy: look with the cameras after each placement and log what you see. The
+evaluator's full data goes to `runs/.sealed/`, which is for whoever judges the result; a
+developer working blind does not read it.
 
 ## Options
 

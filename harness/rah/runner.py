@@ -170,7 +170,67 @@ def run(
     return summary
 
 
+# --- blind development -------------------------------------------------------------------------
+#
+# On hardware nobody reports where the parts really are. A blind run gives the developer what a
+# real cell gives: whether each episode succeeded, how long it took, where the program was when it
+# ended, crashes, safety stops, and the program's own logs and sensor readings. Everything the
+# evaluator derives from simulator ground truth (goal errors, stage progress, the relation
+# timeline, belief scores, object positions in the trace, replay files) is sealed in
+# `<runs>/.sealed/<run>/` for whoever judges the result, not for the developer.
+
+SEALED_DIR = ".sealed"
+
+
+def blind_outcome(report: dict) -> str:
+    """The outcome as an operator watching a cell could label it, without ground truth."""
+    if report["success"]:
+        return "success"
+    if report.get("app_error"):
+        return "app_error"
+    if report.get("safety_violation"):
+        return "safety_violation"
+    if report.get("out_of_budget"):
+        return "out_of_budget"
+    if report.get("returned_early"):
+        return "returned_early"
+    return "failed"
+
+
+def blind_report(report: dict) -> dict:
+    out = {
+        "seed": report["seed"],
+        "success": report["success"],
+        "outcome": blind_outcome(report),
+        "steps": report["steps"],
+        "step_budget": report["step_budget"],
+        "last_mark": report["last_mark"],
+        "wall_seconds": report.get("wall_seconds"),
+    }
+    for key in ("app_error", "returned_early", "policy_steps", "first_failed_step", "timing"):
+        if key in report:
+            out[key] = report[key]
+    if report.get("safety_violation"):
+        v = report["safety_violation"]
+        out["safety_violation"] = {k: v[k] for k in ("step", "mark", "tcp", "axis", "workspace") if k in v}
+    return out
+
+
+def blind_trace_row(row: dict) -> dict:
+    """Robot-side columns only: joints, tool position and the jaw's contact signal."""
+    return {k: v for k, v in row.items() if k != "objects"}
+
+
+def blind_summary(summary: dict) -> dict:
+    out = {k: v for k, v in summary.items() if k not in ("episodes", "mean_progress")}
+    out["blind"] = True
+    out["episodes"] = [blind_report(e) for e in summary["episodes"]]
+    return out
+
+
 def format_summary(summary: dict) -> str:
+    if summary.get("blind"):
+        return format_blind_summary(summary)
     lines = [f"{'seed':>5}  {'outcome':<16} {'progress':>8} {'steps':>5}  {'worst goal err':>14}  last mark"]
     for e in summary["episodes"]:
         worst = max(e["goal_error_m"]) * 1000 if e["goal_error_m"] else 0.0
@@ -204,4 +264,24 @@ def format_summary(summary: dict) -> str:
         f"{summary['succeeded']}/{total} episodes succeeded ({summary['split']} seeds, mean progress "
         f"{summary['mean_progress']:.0%}) on {summary['rig']} / {summary['task']} @ app {summary['app_digest']}"
     )
+    return "\n".join(lines)
+
+
+def format_blind_summary(summary: dict) -> str:
+    lines = [f"{'seed':>5}  {'outcome':<16} {'steps':>5}  last mark"]
+    for e in summary["episodes"]:
+        lines.append(f"{e['seed']:>5}  {e['outcome']:<16} {e['steps']:>5}  {e['last_mark']}")
+        if e.get("safety_violation"):
+            v = e["safety_violation"]
+            lines.append(f"       tcp left the workspace along {v['axis']} at step {v['step']} during '{v['mark']}'")
+        if e.get("app_error"):
+            lines.append("       " + e["app_error"].strip().splitlines()[-1])
+        elif e.get("returned_early"):
+            lines.append("       program returned before the episode ended: keep stepping until it ends")
+    total = len(summary["episodes"])
+    lines.append(
+        f"{summary['succeeded']}/{total} episodes succeeded ({summary['split']} seeds, blind) on "
+        f"{summary['rig']} / {summary['task']} @ app {summary['app_digest']}"
+    )
+    lines.append("blind run: no ground truth is reported; check the result with the program's own sensors")
     return "\n".join(lines)

@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "reset result",
+  "type": "object",
+  "required": [
+    "seed",
+    "control_hz",
+    "step_budget",
+    "layout"
+  ],
+  "properties": {
+    "seed": {
+      "type": "integer"
+    },
+    "control_hz": {
+      "type": "number"
+    },
+    "step_budget": {
+      "type": "integer"
+    },
+    "layout": {
+      "type": "object",
+      "required": [
+        "frame",
+        "goal",
+        "targets",
+        "parts",
+        "home_tcp",
+        "clearance_height_m",
+        "tolerance"
+      ],
+      "properties": {
+        "frame": {
+          "enum": [
+            "world"
+          ]
+        },
+        "goal": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "rel",
+              "a",
+              "b"
+            ],
+            "properties": {
+              "rel": {
+                "enum": [
+                  "at",
+                  "on"
+                ]
+              },
+              "a": {
+                "type": "string"
+              },
+              "b": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "position"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "position": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            }
+          }
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "height_m",
+              "grip_width_m"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "height_m": {
+                "type": "number"
+              },
+              "grip_width_m": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "home_tcp": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "clearance_height_m": {
+          "type": "number"
+        },
+        "tolerance": {
+          "type": "object",
+          "required": [
+            "at_m",
+            "on_vertical_m",
+            "on_lateral_m"
+          ],
+          "properties": {
+            "at_m": {
+              "type": "number"
+            },
+            "on_vertical_m": {
+              "type": "number"
+            },
+            "on_lateral_m": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

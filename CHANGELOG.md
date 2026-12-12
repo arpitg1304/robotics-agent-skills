@@ -36,6 +36,43 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
   `trial-evaluation`, `task-contracts`, `physical-safety-protocol` and `rig-onboarding`. Each
   has `references/` loaded on demand and two eval cases in the `claude plugin eval` format;
   `trial-evaluation` ships a dependency-free statistics script.
+- Harder tasks: `stack-scattered` and `transfer-scattered` (parts scattered across the bench,
+  clear of the targets), `transfer-cluster` (parts packed a centimetre apart, so an open jaw
+  hits neighbours) and `transfer-mixed` (a block, a peg and a bottle). The scattered and
+  clustered tasks vary part mass and friction per seed. Task files can now set `spawn`
+  (`scatter` or `cluster` layouts per robot), `vary` (friction and mass ranges) and
+  `tolerance` (how close counts as placed, published in `layout.tolerance`; camera rigs refuse
+  an `at` tolerance below ARMATURE's own 18 mm, at which the studio they mirror ends the
+  episode). Layouts and physics are drawn per seed, so a seed always gives the same scene.
+- `rah run --blind` and `rah verify --blind`: report only what a real cell would (success,
+  steps, the last step, errors, safety stops, the program's own logs and the robot's own
+  readings). Goal errors, progress, the relation timeline, belief scores, object positions and
+  replays are sealed in `runs/.sealed/` for the evaluator.
+- An experimental MuJoCo backend (`rah setup mujoco`, rig `mujoco-panda-bench`): the MuJoCo
+  Menagerie Panda behind the same backend protocol, with rigid-body contact physics, velocity-
+  limited joint servos and gravity compensation. It runs `transfer` and `stack` tasks with blocks
+  on a tracker bench or with an overhead and a wrist RGB-D camera (`mujoco-panda-cameras`); the
+  reference policies for both solve them 10/10 unmodified. The SO-101 (`mujoco-so101-bench`,
+  `mujoco-so101-cameras`) runs on the same compact-bench layout as ARMATURE's, with its own wrist
+  camera.
+- `robot-env-protocol/`: the backend protocol as its own package with no dependencies, for
+  connecting any simulator or robot to any harness. It contains:
+  - the specification (`PROTOCOL.md`) and JSON Schemas for its messages;
+  - the client, and the ARMATURE and MuJoCo adapters (moved from `harness/rah/backends/`);
+  - scene expansion;
+  - a conformance suite (`python -m robot_env_protocol.conformance --rig ...`, or `rah
+    conformance --rig ...`), whose own tests show it catches broken adapters.
+
+  `rah` now depends on it; `rah.backend` re-exports what it used to define.
+- Backend protocol: `hello` reports `capabilities`, and a new `capture` op lets a backend render
+  its own cameras (RGB, depth, segments, calibration). `rah` uses it when offered and falls back
+  to the browser studio otherwise.
+- Task-file `spawn` and `vary` are expanded by the harness (`robot_env_protocol/scenes.py`) instead
+  of the ARMATURE bridge, so every backend gets plain settings and a seed gives the same scene on
+  every backend. The layouts are identical to those the bridge generated.
+- `armature-panda-cameras-noisy`: a camera rig whose depth and segments are degraded like a
+  real sensor's (`peripherals.cameras.noise`: range-dependent depth noise, a per-capture
+  offset, holes on edges, ragged segment boundaries, missed pixels).
 - `evals/code-as-policy-stack-blocks`: an example run in which an agent using an early version
   of these skills and `rah` made a simulated Panda stack three blocks (9/10 held-out), with its
   contract, notes, program and reports.
@@ -56,8 +93,9 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
   `contact_at: None` while the jaw was still closing on a part. It now waits for the jaw to
   touch something or stop before reporting that nothing was caught.
 - The policy API reference states the `at` tolerance, that the home pose hides part of the
-  bench from the overhead camera, and that the gripper's `closed` value is a limit, not a
-  grasp setting. The perception reference parks the arm and rejects parts that touch the
+  bench from the overhead camera, and that the gripper's `closed` value is not a grasp
+  setting or the jaw's limit (`close_until_contact` stops there unless given `limit`, so a
+  part narrower than it is never gripped). The perception reference parks the arm and rejects parts that touch the
   robot in the image; the motion skill makes measuring the grip setting an explicit step.
 
 ## [1.0.0] - 2026-12-06

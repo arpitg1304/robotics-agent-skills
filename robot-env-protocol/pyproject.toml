@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "robot-env-protocol"
+dynamic = ["version"]
+description = "A small protocol for connecting any simulator or robot to any agent harness, with a device channel for programs and a separate evaluator channel for ground truth."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Arpit Gupta" }]
+keywords = ["robotics", "simulation", "protocol", "agents", "mujoco"]
+dependencies = []
+
+[project.scripts]
+robot-env-conformance = "robot_env_protocol.conformance:main"
+
+[project.urls]
+Repository = "https://github.com/arpitg1304/robotics-agent-skills"
+
+[tool.hatch.version]
+path = "robot_env_protocol/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["robot_env_protocol"]

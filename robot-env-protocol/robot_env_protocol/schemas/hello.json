@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "hello result",
+  "type": "object",
+  "required": [
+    "protocol",
+    "backend",
+    "version",
+    "robots",
+    "control_hz",
+    "fidelity"
+  ],
+  "properties": {
+    "protocol": {
+      "type": "integer",
+      "enum": [
+        1
+      ]
+    },
+    "backend": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "robots": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "control_hz": {
+      "type": "number"
+    },
+    "fidelity": {
+      "type": "string"
+    },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "capture": {
+          "type": "boolean"
+        },
+        "mirror": {
+          "type": "boolean"
+        },
+        "replay": {
+          "type": "boolean"
+        },
+        "scene": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "objects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

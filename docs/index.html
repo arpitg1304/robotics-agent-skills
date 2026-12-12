@@ -130,7 +130,7 @@
 
 # Harness
 git clone https://github.com/arpitg1304/robotics-agent-skills.git &amp;&amp; cd robotics-agent-skills
-pip install ./harness &amp;&amp; rah setup armature
+pip install ./robot-env-protocol ./harness &amp;&amp; rah setup armature
 
 # Watch the reference camera policy, step by step
 rah live harness/examples/camera_pick_place/policy.py --rig armature-panda-cameras --task transfer-blocks

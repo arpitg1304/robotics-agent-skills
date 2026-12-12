@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "finish result",
+  "type": "object",
+  "required": [
+    "report",
+    "trace"
+  ],
+  "properties": {
+    "report": {
+      "type": "object",
+      "required": [
+        "success",
+        "outcome",
+        "progress",
+        "steps",
+        "step_budget",
+        "out_of_budget",
+        "goal",
+        "goal_error_m",
+        "milestones",
+        "safety_violation",
+        "last_mark",
+        "beliefs",
+        "events"
+      ],
+      "properties": {
+        "success": {
+          "type": "boolean"
+        },
+        "outcome": {
+          "enum": [
+            "success",
+            "safety_violation",
+            "fell",
+            "never_grasped",
+            "slipped",
+            "not_released",
+            "disturbed",
+            "off_target"
+          ]
+        },
+        "progress": {
+          "type": "number"
+        },
+        "steps": {
+          "type": "integer"
+        },
+        "step_budget": {
+          "type": "integer"
+        },
+        "out_of_budget": {
+          "type": "boolean"
+        },
+        "goal": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "relation",
+              "holds"
+            ],
+            "properties": {
+              "relation": {
+                "type": "string"
+              },
+              "holds": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "goal_error_m": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "object",
+              "grasped",
+              "lifted",
+              "placed"
+            ]
+          }
+        },
+        "safety_violation": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "last_mark": {
+          "type": "string"
+        },
+        "beliefs": {
+          "type": "object",
+          "required": [
+            "checked",
+            "wrong",
+            "max_position_error_m"
+          ]
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "step",
+              "mark"
+            ]
+          }
+        }
+      }
+    },
+    "trace": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "step",
+          "mark",
+          "q",
+          "tcp",
+          "objects"
+        ]
+      }
+    },
+    "replay": {
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  }
+}

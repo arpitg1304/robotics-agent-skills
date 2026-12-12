@@ -9,6 +9,7 @@
 ![Skills](https://img.shields.io/badge/skills-27-green)
 ![ROS](https://img.shields.io/badge/ROS1%20%2B%20ROS2-supported-orange)
 ![Agent Format](https://img.shields.io/badge/format-SKILL.md-purple)
+[![Install with AIPM](https://www.aipm-registry.com/install-with-aipm.svg)](https://www.aipm-registry.com/skills/arpitg1304/ros2/1.0.0?utm_source=github&utm_medium=readme&utm_campaign=package_badge)
 
 [Code as policy](#-code-as-policy) · [Try it](#try-it) · [Knowledge skills](#-robotics-knowledge-skills) · [Install](#-install-the-skills) · [Site and replays](https://arpitg1304.github.io/robotics-agent-skills/) · [Contributing](CONTRIBUTING.md)
 

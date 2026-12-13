@@ -278,6 +278,12 @@ design: see `robot-reinforcement-learning`.
 - **Randomising `kp` without updating `biasprm[1]`**: the servo then has a spring to the
   wrong setpoint.
 - **Ignoring `BADQACC` / auto-reset** in RL rollouts.
+- **Trusting an outcome at the one `timestep` it was scored at**: a fall (or a stand) can belong
+  to the step rather than the controller. Before reporting a result, run the final evaluation
+  again with a smaller `timestep` and the PD law worked out every physics step, keeping the
+  control rate; report a result that flips as such. In one public test on Unitree's H2X model,
+  two AI-written stand controllers that fell at 0.005 s stood 10 s with physics and PD at 0.001 s
+  ([botinfo-ai/ai-gets-a-body](https://github.com/botinfo-ai/ai-gets-a-body/blob/31bd64af54651bf30daf9f48e9f336dfa27a9676/README.md?plain=1#L87-L113)).
 - **Hand-tuning gains by eye** when `mujoco.sysid` and a 2-minute excitation log exist.
 - **Porting a CPU model to MJX unchanged**: dense mesh scenes crawl, unsupported features
   raise at `put_model` or `step`, and `noslip` is silently dropped. Make an `_mjx.xml`
@@ -302,6 +308,7 @@ design: see `robot-reinforcement-learning`.
 - [ ] Observations from sensors, copied; contact sensors for touch/force
 - [ ] `BADQACC` / non-finite state checked and treated as failure
 - [ ] Determinism test: two rollouts from the same keyframe and controls match exactly
+- [ ] Final evaluation repeated at a smaller `timestep` (PD law stepped with it); flips reported
 - [ ] Headless runs set `MUJOCO_GL` before import; `offwidth/offheight` large enough
 - [ ] GPU port: `put_model` succeeds, `nconmax/njmax` sized from measured peaks, overflow
       checked at episode boundaries, CPU vs GPU rollouts compared

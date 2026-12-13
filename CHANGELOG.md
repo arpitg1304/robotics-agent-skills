@@ -79,6 +79,8 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
 
 ### Changed
 
+- `mujoco`: an anti-pattern and a checklist item on re-running the final evaluation at a smaller
+  `timestep` before trusting a result scored at one step.
 - `rah init` writes a policy (`policy.py`); `--app` writes the older `run(rig)` app, which
   `rah run --app` still runs.
 - `rah`: an app that returns before its episode ends with every goal relation holding is now

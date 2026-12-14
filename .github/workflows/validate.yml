@@ -74,6 +74,8 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/arpitg1304/armature.git "${RUNNER_TEMP}/armature"
           npm ci --prefix "${RUNNER_TEMP}/armature"
+          npm run build --prefix "${RUNNER_TEMP}/armature"
+          test -f "${RUNNER_TEMP}/armature/dist/armature-experiment.mjs"
       - name: Harness tests
         working-directory: harness
         env:

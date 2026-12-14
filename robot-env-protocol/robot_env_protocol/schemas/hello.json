@@ -42,6 +42,14 @@
         "capture": {
           "type": "boolean"
         },
+        "stateFrames": {
+          "type": "integer",
+          "enum": [1]
+        },
+        "binaryModel": {
+          "type": "integer",
+          "enum": [1]
+        },
         "mirror": {
           "type": "boolean"
         },

@@ -35,7 +35,7 @@ A rig selects a backend with `"backend": {"type": ...}`: `armature`, `mujoco`, o
 ## Lifecycle
 
 ```text
-hello → configure → ( reset → { read | write | call | step | mark | claim | capture }* → finish )*
+hello → configure → ( reset → { read | write | call | step | mark | claim | capture | frame | model }* → finish )*
 ```
 
 `configure` loads a rig and may be called again to switch rigs. Each episode starts with `reset`
@@ -63,10 +63,12 @@ below) and follow it with another `reset`; a backend must allow that.
 | `read` | `device` | the device's latest sample, with `stamp` |
 | `write` | `device`, `command` | `{}`; the target holds until replaced |
 | `call` | `device`, `method`, `params` | the service's result |
-| `step` | `n` (default 1), `actions` (optional) | `step`, `stamp`, `done`; with `actions`, the targets applied on each tick |
+| `step` | `n` (default 1), optional `actions` or `frames` | `step`, `stamp`, `done`. With the corresponding capability, request per-tick `actions` for mirroring or `frames` for display |
 | `mark` | `label` | `{}`; names the phase in the trace and the events |
 | `claim` | `kind`, fields | `{}`; scored in the report, nothing returned |
 | `capture` | `camera` | one camera image (capability `capture`) |
+| `frame` | | the complete current state for display (evaluator only, capability `stateFrames`) |
+| `model` | | a binary model and integration state for local simulation (evaluator only, capability `binaryModel`) |
 | `mirror` | | the exact simulator configuration (capability `mirror`) |
 | `finish` | | `report`, `trace`, `replay` (or `null`) |
 
@@ -80,6 +82,8 @@ After the episode ends (`done`), `step` and `write` are errors until the next `r
 | Key | Meaning |
 | --- | --- |
 | `capture` | The backend renders its own cameras through `capture` |
+| `stateFrames` | Integer 1 enables the [state frame format](#state-frames) for direct display |
+| `binaryModel` | Integer 1 enables the [MuJoCo model package](#binary-models) |
 | `mirror` | A browser studio can re-simulate the backend's episodes from `mirror` plus the actions of `step`, which the harness uses to watch runs and, without `capture`, to render cameras |
 | `replay` | `finish` returns a `replay` that `rah replay` and `rah export` can show |
 | `scene` | The scene settings the backend accepts (below) |
@@ -148,12 +152,38 @@ Arm services through `call`:
 | `maxSteps` | Step budget |
 | `spawnPositions` | Start positions per part, `[x, y, z]`; the backend sets the height so the part rests on the bench |
 | `friction`, `padFriction`, `mass` | Surface friction, fingertip friction, part mass (kg) |
+| `objectMasses`, `goalPositions` | Optional arrays of positive kg and finite xyz centres. Supply one entry per part. Explicit masses override mass jitter. |
+| `matched` | Optional resolved scene header, described below. Check `capabilities.scene` for support. |
 
 Task files may also use `spawn` (scattered or clustered layouts) and `vary` (physics ranges).
 **The harness expands these into the plain settings above before calling the backend**
-(`robot_env_protocol/scenes.py`, which any harness can use), so every backend produces the same
-scene for the same seed. A backend that
-receives `spawn` or `vary` should refuse it.
+(`robot_env_protocol/scenes.py`, which any harness can use). A backend receiving `spawn` or
+`vary` should refuse it. With ordinary scenes, backend jitter and tracker noise may differ across engines.
+
+**Matched scenes v1** support Panda and SO-101 block transfer and stacking. Set `"matched": true`
+in the task scene. Pass the configured tracker to the resolver, including its noise, mount and
+rate, or use `None` when the rig has no tracker.
+
+```python
+scene = expand_scene(task["scene"], seed, rig["robot"], layout_of,
+                     tracker=(rig.get("peripherals") or {}).get("tracker"))
+backend.request("reset", scene=scene, seed=seed)
+```
+
+The resolver uses shared bench dimensions without calling `layout_of`. It sets `randomize` to
+false after materializing row jitter or a requested layout, per-part masses, targets, friction
+and pad friction. Default coefficients are 0.8 and 2.8 respectively. A randomized part weighs
+75–125% of its base mass unless an explicit mass is supplied. Spawn y is always half the cube
+height plus 1 mm before settling. Keep the complete resolved scene in evaluator artifacts only.
+
+The resulting `matched` header includes version 1, robot, episode seed, tracker settings and
+separate layout, variation, mass and tracker seeds. The Python client verifies `matched.sha256`
+before reset. Use `robot_env_protocol.scenes.scene_digest` to reproduce it from the resolved
+scene with that field removed (compact sorted-key Python JSON). Both adapters check the rig,
+seed and actual body masses. Tracker noise uses Mulberry32 and the cosine branch of Box–Muller
+per axis. The sample interval in control ticks rounds half up, with a minimum of one tick.
+Matching concerns the requested scene inputs and tracker noise. Settling, friction combination,
+actuators, camera noise, goal predicates and tolerances are outside this digest.
 
 `goal` is a list of relations: `{"rel": "at", "a": "object_<i>", "b": "target_<j>"}` (the
 part's centre within `tolerance.at_m` of the target, in 3D) or `{"rel": "on", "a":
@@ -204,6 +234,62 @@ For backends with the `capture` capability. The rig manifest lists the cameras
 
 Backends without `capture` (ARMATURE) are rendered by a browser studio that re-simulates the
 episode from `mirror`; the harness strips the studio's labels and poses the same way.
+
+### State frames
+
+An evaluator can request `frame` after `reset`, including at tick zero or after the last tick
+before `finish`. Sending `{"op":"step","n":3,"frames":true}` returns a `frames` array with
+one full state per completed control tick, possibly fewer than three if the episode ends.
+Without the flag the array is absent. Keep this data on the evaluator channel, including
+during live playback. Programs must receive only their configured device observations.
+
+Each frame stands alone. Reconnect by requesting the latest `frame`. To seek, display a saved
+frame directly. A jump in `step` indicates missed ticks and requires no action replay. An
+explicit reset starts a new stream even if the model and seed are unchanged. Reject a model
+hash or asset layout change within a stream.
+
+- `version` is 1. `backend` is `mujoco`. `robot`, `task`, `goals` (object centre targets),
+  `step`, `stamp` and `modelHash` identify the scene and sample. The hash is lowercase SHA-256
+  of the exact compiled MJB bytes. Different MuJoCo versions or asset builds can produce
+  different hashes. It does not identify an episode.
+- `frame` is `world`, `up` is `+Y`, and `units` declares `position` in m, `angle` in rad,
+  `time` in s and `gripper` in m for Panda or rad for SO-101. `q` contains arm joint angles,
+  `velocity` contains joint rates in rad/s, `gripper` is the measured opening, and `tcp` is
+  the measured world position. `ctrl` lists actuator setpoints in native actuator order.
+- `links`, `objects`, `fixtures` and `cameras` are arrays of poses. Every pose has a unique
+  `name` within its group, world `position` and unit `quaternion` in xyzw order. With C
+  mapping (x, y, z) to (x, z, −y), links and cameras use C R for the native local-to-world
+  rotation R. Link names omit the `robot/` prefix. Parts and fixtures use C R Cᵀ for local
+  Y-up geometry, full `size` in metres, and `color` as #rrggbb. The bench `shape` is `plane`,
+  with its origin on its top surface. Target pads have `shape` set to `box`.
+- By default only rig cameras are included. Setting `inspectorCameras: true` at configuration
+  adds evaluator views marked `inspectorOnly` without granting policy devices or capture access. `width` and `height` are pixels and `fovy`
+  is vertical field of view in degrees. The viewing direction is local −Z with +Y up.
+  Multiply the orientation by diag(1,−1,−1) to obtain the optical convention used by `capture`.
+- `target` gives requested arm and jaw positions before servo rate limiting. `mark` records
+  the policy label. `heldObject` reflects bilateral jaw contact. `gripperOpen` uses the
+  robot's opening threshold.
+- Poses are recomputed from the integrated positions at the tick boundary. `torques` gives
+  actuator torques in N·m for arm joints. `contacts` lists active constraints by body names
+  `a` and `b` and compressive force `normalN` in newtons. Static geoms belong to `world`.
+  Each contact includes world `point` in metres, unit `normal` from a to b, and world
+  `forceN` on b by a in newtons. `contactStamp` timestamps the final solver substep in
+  seconds. Forces and torques come from that substep without averaging or calibration.
+
+### Binary models
+
+Use `model` only with trusted local assets. The v1 response contains `mjb` (base64),
+`modelHash`, `mujocoVersion`, `robot`, `step` and the corresponding `frame`. Check version
+compatibility and the decoded bytes' SHA-256 before loading. The hash checks integrity only.
+The model contains third-party meshes subject to the original asset licences.
+
+`state` is the native `mj_getState` vector for `stateSpec` (`mjSTATE_INTEGRATION`), including
+warm starts and native time, which includes settling before episode tick zero. Preserve native
+units and axes when restoring it. `controlHz` and `substeps` specify the servo period and number
+of integrator iterations per tick. `target`, `setpoint`, `speedLimits`, `limits` and `actuatorIds`
+use arm order followed by the jaw. `qposIds` ends with `jawCount` jaw coordinates. Use
+`linkBodyIds`, `objectBodyIds`, `fixtureGeomIds`, `tcpSiteId` and `cameraIds` for poses.
+The package omits policy state, tracker noise history and task evaluation counters.
 
 ### `claim`: beliefs
 

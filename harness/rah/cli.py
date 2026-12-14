@@ -211,7 +211,10 @@ def cmd_run(args) -> int:
             manifest, task, program, seeds, out_dir, headless=True, speed=0, step_mode=False,
             timeout_s=args.timeout, split=split, note=args.note, keep_open=False,
             keyframes=args.keyframes, frames=6 if args.frames else 0, jobs=args.jobs, blind=args.blind,
+            inspection=args.inspect,
         )
+    elif args.inspect:
+        raise BackendError("--inspect requires a rah.policy program.")
     elif args.blind:
         print("error: --blind applies to policies (programs using rah.policy).", file=sys.stderr)
         return 2
@@ -219,7 +222,40 @@ def cmd_run(args) -> int:
         summary = run(manifest, task, program, seeds, out_dir, args.timeout, split, args.note)
     print(format_summary(summary))
     print(f"report: {out_dir / 'report.json'}")
+    for line in next_steps(summary, program, manifest, args, out_dir, policy=is_policy_program(program)):
+        print(f"next: {line}")
     return 0 if summary["succeeded"] == len(seeds) else 1
+
+
+def next_steps(summary: dict, program: str, manifest: dict, args, out_dir: Path, policy: bool) -> list[str]:
+    """What to do after a run, with the real paths filled in."""
+    rig_task = f"--rig {args.rig} --task {args.task}"
+    failed = [e for e in summary["episodes"] if not e["success"]]
+    watchable = manifest["backend"].get("type") == "armature"
+    if failed:
+        first = failed[0]
+        lines = []
+        if policy:
+            where = f" (first failed step: '{first['first_failed_step']}')" if first.get("first_failed_step") else ""
+            records = out_dir / f"episode-{first['seed']}" / "steps.jsonl"
+            lines.append(f"read seed {first['seed']}'s step records{where}: {records}")
+            if watchable:
+                lines.append(f"watch it: rah live {program} {rig_task} --seeds {first['seed']} --step")
+            else:
+                lines.append(f"see it: rah run {program} {rig_task} --seeds {first['seed']} --keyframes  (camera images per step)")
+        return lines
+    if summary.get("task") == "studio-placement":
+        return [f"watch it: rah live {program} {rig_task} --seeds {summary['episodes'][0]['seed']}"] if policy else []
+    if summary.get("split") == "dev":
+        return [f"once you stop changing the policy: rah verify {program} {rig_task}"]
+    return []
+
+
+def cmd_inspect(args) -> int:
+    from .live.inspection_io import build_viewer
+    path = build_viewer(args.run, args.seed, args.armature)
+    print(f"Evaluator replay: {path}")
+    return 0
 
 
 def cmd_live(args) -> int:
@@ -236,7 +272,7 @@ def cmd_live(args) -> int:
         manifest, task, args.policy, seeds, out_dir, headless=args.headless, speed=args.speed,
         step_mode=args.step, timeout_s=args.timeout, split=args.split, note=args.note,
         keep_open=not args.close, record=Path(args.record) if args.record else None,
-        frames=6 if args.frames else 0,
+        frames=6 if args.frames else 0, inspection=args.inspect,
     )
     print(format_summary(summary))
     print(f"report: {out_dir / 'report.json'}")
@@ -258,9 +294,12 @@ def cmd_replay(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="rah", description="robot-harness: develop robot apps with an agent, in sim and on hardware.")
+    parser = argparse.ArgumentParser(prog="rah", description="robot-harness: an agent writes a robot program, runs it in simulation, and reads every step.")
     parser.add_argument("--version", action="version", version=f"robot-harness {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
+
+    from .author import register as register_author
+    register_author(commands)
 
     setup = commands.add_parser("setup", help="Install a simulator backend: armature, or mujoco.")
     setup.add_argument("backend", choices=["armature", "mujoco"])
@@ -312,6 +351,8 @@ def main(argv: list[str] | None = None) -> int:
                             help="Policies: episodes to run side by side (default 4).")
         runner.add_argument("--keyframes", action="store_true",
                             help="Policies on camera rigs: save a camera image before and after every step.")
+        runner.add_argument("--inspect", action="store_true",
+                            help="Save evaluator-only MuJoCo states in the sibling .sealed directory.")
         runner.add_argument("--frames", action="store_true",
                             help="Policies: save frames of the 3D scene, for `rah export`.")
         runner.add_argument("--note", default="", help="What this attempt changes; recorded in the ledger.")
@@ -341,7 +382,14 @@ def main(argv: list[str] | None = None) -> int:
     live.add_argument("--record", metavar="DIR", help="Save screenshots of the live page to DIR (numbered PNGs).")
     live.add_argument("--frames", action="store_true",
                       help="Also save frames of the 3D scene, so `rah export` can make a replay page that animates.")
+    live.add_argument("--inspect", action="store_true", help="Save evaluator-only native MuJoCo states.")
     live.set_defaults(handler=cmd_live)
+
+    inspector = commands.add_parser("inspect", help="Build a local evaluator replay from a MuJoCo --inspect run.")
+    inspector.add_argument("run", type=Path, help="Run directory containing report.json.")
+    inspector.add_argument("--seed", type=int, required=True)
+    inspector.add_argument("--armature", help="ARMATURE checkout (default: $ARMATURE_HOME).")
+    inspector.set_defaults(handler=cmd_inspect)
 
     exporter = commands.add_parser(
         "export", help="Write one episode of a `rah live` run as a static replay page (plain files, no simulator).")

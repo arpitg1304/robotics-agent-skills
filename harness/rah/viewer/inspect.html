@@ -1,0 +1,90 @@
+<div id="evaluation">
+  <header>
+    <b>ARMATURE <em>/</em></b
+    ><span>Failure inspector</span><span id="evTask"></span
+    ><strong>Evaluator only</strong>
+  </header>
+  <div id="evTools">
+    <button id="evFocus">Focus block</button
+    ><button id="evWide">Full bench</button>
+    <label><input id="evGhost" type="checkbox" checked /> Acquisition</label>
+    <label><input id="evNormals" type="checkbox" checked /> Normals</label>
+    <label><input id="evForces" type="checkbox" checked /> Forces</label>
+  </div>
+  <aside>
+    <h2>Review event</h2>
+    <select id="evJump" aria-label="Jump to event"></select>
+    <p id="evEvidence"></p>
+    <div id="evQuick"></div>
+    <h2>Camera views</h2>
+    <select
+      hidden
+      id="evSample"
+      aria-label="Jump to recorded policy image"
+    ></select>
+    <div id="evFeeds"></div>
+    <h2>Contact evidence</h2>
+    <dl>
+      <dt>Tracked block</dt>
+      <dd id="evPart"></dd>
+      <dt>Jaw opening</dt>
+      <dd id="evJaw"></dd>
+      <dt>Jaw loads</dt>
+      <dd id="evLoads"></dd>
+      <dt>Relative slip</dt>
+      <dd id="evSlip"></dd>
+    </dl>
+    <h2>Joint state</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Axis</th>
+          <th>Target</th>
+          <th>Servo</th>
+          <th>Actual</th>
+          <th>rad/s</th>
+          <th>N·m</th>
+        </tr>
+      </thead>
+      <tbody id="evJoints"></tbody>
+    </table>
+    <p>Arm angles in radians. Servo is the velocity-limited target.</p>
+    <details>
+      <summary>Timing, units and uncertainty</summary>
+      <div id="evNotes"></div>
+    </details>
+  </aside>
+  <section id="evTimeline">
+    <div class="evRow">
+      <strong id="evMark"></strong><output id="evTime"></output>
+    </div>
+    <div class="evRow">
+      <select id="evPolicy" aria-label="Policy marks"></select>
+      <select id="evSignal" aria-label="Signal">
+        <option>Jaw loads · N</option>
+        <option>Relative slip · mm</option>
+        <option>Block height · mm</option>
+      </select>
+      <button id="evZoom">Whole run</button>
+    </div>
+    <svg
+      id="evPlot"
+      viewBox="0 0 900 66"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label="Selected measurement over time"
+    ></svg>
+    <input id="evScrub" type="range" min="0" aria-label="Simulation tick" />
+    <div class="evRow">
+      <button id="evPrev" aria-label="Previous tick">−1</button
+      ><button id="evPlay">▶ Play</button
+      ><button id="evNext" aria-label="Next tick">+1</button>
+      <select id="evSpeed" aria-label="Playback rate">
+        <option value=".1">0.1×</option>
+        <option value=".25" selected>0.25×</option>
+        <option value="1">1×</option>
+      </select>
+      <span id="evLegend"></span>
+    </div>
+  </section>
+</div>

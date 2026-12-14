@@ -1,4 +1,4 @@
-"""robot-harness: run agent-written robot applications against a rig, in simulation or on hardware."""
+"""robot-harness: run agent-written robot programs against a simulated rig, step by step, with an evaluator they cannot see."""
 
 __version__ = "0.1.0.dev0"
 

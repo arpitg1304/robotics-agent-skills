@@ -262,7 +262,7 @@ def format_summary(summary: dict) -> str:
     total = len(summary["episodes"])
     lines.append(
         f"{summary['succeeded']}/{total} episodes succeeded ({summary['split']} seeds, mean progress "
-        f"{summary['mean_progress']:.0%}) on {summary['rig']} / {summary['task']} @ app {summary['app_digest']}"
+        f"{summary['mean_progress']:.0%}) on {summary['rig']} / {summary['task']} @ program {summary['app_digest']}"
     )
     return "\n".join(lines)
 
@@ -281,7 +281,7 @@ def format_blind_summary(summary: dict) -> str:
     total = len(summary["episodes"])
     lines.append(
         f"{summary['succeeded']}/{total} episodes succeeded ({summary['split']} seeds, blind) on "
-        f"{summary['rig']} / {summary['task']} @ app {summary['app_digest']}"
+        f"{summary['rig']} / {summary['task']} @ program {summary['app_digest']}"
     )
     lines.append("blind run: no ground truth is reported; check the result with the program's own sensors")
     return "\n".join(lines)

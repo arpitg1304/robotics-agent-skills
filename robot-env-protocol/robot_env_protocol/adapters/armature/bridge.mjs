@@ -6,6 +6,7 @@
 // checkout at runtime; no ARMATURE source is copied into this repository.
 //
 // Usage: node bridge.mjs <path-to-ARMATURE>
+import { isDeepStrictEqual } from "node:util";
 import fs from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
@@ -24,9 +25,16 @@ async function loadSimulator() {
   const require = createRequire(path.join(home, "package.json"));
   const esbuild = await import(pathToFileURL(require.resolve("esbuild")).href);
   const build = esbuild.build || esbuild.default.build;
+  // Keep the bench adapter usable with older ARMATURE checkouts.
+  const studio = await fs.access(path.join(home, "src/authoring/policy-objective.js")).then(() => true, () => false);
+  const studioImports = studio ? `
+    import { authoring } from "./src/authoring/contract.js";
+    import { authoredConfig } from "./src/authoring/config.js";
+    globalThis.studio = { authoring, authoredConfig };
+  ` : "";
   const bundle = await build({
     stdin: {
-      contents:
+      contents: studioImports +
         "import { RobotEnvironment } from './src/simulation/environment.js';" +
         "import { ROBOT_MODELS } from './src/robots/models.js';" +
         "globalThis.Environment = RobotEnvironment; globalThis.ROBOT_MODELS = ROBOT_MODELS;",
@@ -53,6 +61,7 @@ async function loadSimulator() {
   );
   const pkg = JSON.parse(await fs.readFile(path.join(home, "package.json"), "utf8"));
   return {
+    studio: context.studio,
     THREE: context.THREE,
     Environment: context.Environment,
     models: context.ROBOT_MODELS,
@@ -172,6 +181,8 @@ function describeDevices() {
         unit: "rad",
         lower: env.arm[i].limit.lower,
         upper: env.arm[i].limit.upper,
+        velocity_limit_rad_s: env.arm[i].limit.velocity,
+        kinematic_speed_rad_s: Math.min(0.9, env.arm[i].limit.velocity),
       })),
       frames: {
         world: "right-handed, +Y up, metres; bench top at y = 0",
@@ -259,17 +270,24 @@ function targetDistance(a, b) {
   return Math.hypot(p.x - g[0], p.y - g[1], p.z - g[2]);
 }
 
+function partScale(index) {
+  return episode.entities?.[index].scale ?? env.config.sizeScale;
+}
+
 function holds({ rel, a, b }) {
   const tolerance = episode?.tolerance ?? {};
+  if (rel === "at" && env.policyEvaluator) {
+    const relation = episode.goal.find(g => g.a === a && g.b === b);
+    return !!relation && targetDistance(a, b) <= relation.tolerance;
+  }
   if (rel === "at") return targetDistance(a, b) < (tolerance.at_m ?? AT_TOLERANCE_M);
-  const scale = env.config.sizeScale;
   const top = env.objects[a].position;
   const bottom = env.objects[b].position;
-  const gap = ((env.objectSpecs[a].height + env.objectSpecs[b].height) * scale) / 2;
+  const gap = (env.objectSpecs[a].height * partScale(a) + env.objectSpecs[b].height * partScale(b)) / 2;
   return (
     Math.abs(top.y - bottom.y - gap) < (tolerance.on_vertical_m ?? ON_VERTICAL_M) &&
     Math.hypot(top.x - bottom.x, top.z - bottom.z) <
-      (tolerance.on_lateral_m ?? (env.objectSpecs[b].grip * scale) / 2)
+      (tolerance.on_lateral_m ?? (env.objectSpecs[b].grip * partScale(b)) / 2)
   );
 }
 
@@ -317,7 +335,7 @@ function recordStep() {
       if (held) {
         // Losing an object in mid-air while the gripper is still closed is a slip.
         const i = Number(held[1]);
-        const rest = (env.objectSpecs[i].height * env.config.sizeScale) / 2;
+        const rest = (env.objectSpecs[i].height * partScale(i)) / 2;
         if (!env.isOpen && env.objects[i].position.y > rest + LIFT_MARGIN_M) e.slipped = true;
       } else if (e.goalNames.has(relation) && !e.relations.has(`held(${relation.slice(relation.indexOf("(") + 1, relation.indexOf(","))})`))
         // A satisfied goal relation broke while its object was not in the gripper.
@@ -327,7 +345,7 @@ function recordStep() {
 
   const held = heldObject();
   if (held >= 0) {
-    const rest = (env.objectSpecs[held].height * env.config.sizeScale) / 2;
+    const rest = (env.objectSpecs[held].height * partScale(held)) / 2;
     e.milestones[held].grasped = true;
     if (env.objects[held].position.y > rest + LIFT_MARGIN_M) e.milestones[held].lifted = true;
   }
@@ -344,16 +362,31 @@ function recordStep() {
   } else e.success = env.terminated;
 
   const box = rig.safety?.workspace;
-  if (box && !e.success) {
+  if (box && (!e.success || env.policyEvaluator)) {
     const tcp = env.tcp().toArray();
     const axis = tcp.findIndex((value, i) => value < box.min[i] || value > box.max[i]);
     if (axis >= 0) {
+      e.success = false;
       e.violation = { step: env.steps, mark: e.mark, tcp, axis: "xyz"[axis], workspace: box };
       logEvent({ safety_violation: `tcp left the workspace along ${"xyz"[axis]}` });
     }
   }
   e.done = e.success || env.truncated || !!e.violation;
   if (env.steps % TRACE_STRIDE === 0 || e.done) traceRow();
+}
+
+// Spectator only. No object poses are returned through a policy device.
+function studioFrame() {
+  const e = needEpisode();
+  if (!env.policyEvaluator) fail("Studio frames require an external Composer trial.");
+  return {
+    tick: env.steps,
+    q: env.q.slice(),
+    command: e.target.slice(),
+    tcp: env.tcp().toArray(),
+    holding: !!env.grasped,
+    objects: env.objects.map(({position: p, quaternion: r}) => [p.x, p.y, p.z, r.x, r.y, r.z, r.w]),
+  };
 }
 
 function traceRow() {
@@ -391,6 +424,7 @@ function report() {
   let outcome = "success";
   if (!e.success) {
     if (e.violation) outcome = "safety_violation";
+    else if (env.policyEvaluator?.failure && !fell) outcome = "disturbed";
     else if (reach) outcome = "off_target";
     else if (fell) outcome = "fell";
     else if (!milestones.some((m) => m.grasped)) outcome = "never_grasped";
@@ -401,6 +435,11 @@ function report() {
   }
   const positionErrors = e.beliefs.filter((b) => b.error_m !== undefined).map((b) => b.error_m);
   return {
+    ...(env.policyEvaluator ? { studio: {
+      revision: e.revision, objective: env.policyEvaluator.objective,
+      results: env.policyEvaluator.checks, stable_ticks: env.policyEvaluator.stable,
+      failure: env.policyEvaluator.failure,
+    } } : {}),
     success: e.success,
     outcome,
     progress,
@@ -445,7 +484,9 @@ const handlers = {
         capture: false,
         mirror: true,
         replay: true,
-        scene: ["spawnPositions", "friction", "padFriction", "mass", "randomize", "objectCount", "maxSteps"],
+        scene: ["spawnPositions", "friction", "padFriction", "mass", "randomize", "objectCount", "maxSteps",
+          ...(sim.studio ? ["studioProject"] : []),
+          ...(sim.Environment.supportsMatchedScene ? ["matched", "objectMasses", "goalPositions"] : [])],
         tasks: ["transfer", "stack", "kit", "return", "insert", "reach"],
         objects: ["blocks", "cans", "fruit", "pegs", "bottles", "tiles", "spools", "mixed"],
       },
@@ -475,17 +516,58 @@ const handlers = {
       if (tolerance?.[key] !== undefined && !(tolerance[key] > 0)) fail(`tolerance.${key} must be positive.`);
     for (const key of ["spawn", "vary"])
       if (key in scene) fail(`scene.${key} is expanded by the harness; send spawnPositions and physics values.`);
+    const match = scene.matched;
+    if (match !== undefined) {
+      if (!sim.Environment.supportsMatchedScene) fail("Update ARMATURE to use matched scenes.");
+      if (match?.version !== 1 || match.robot !== rig.robot || match.seed !== seed ||
+          !isDeepStrictEqual(match.tracker, rig.peripherals?.tracker ?? null) ||
+          !Number.isSafeInteger(match.trackerSeed) || scene.randomize !== false ||
+          !["panda", "so101"].includes(rig.robot) || scene.object !== "blocks" ||
+          !["stack", "transfer"].includes(scene.task))
+        fail("Expected a resolved matched v1 scene for this rig and seed.");
+      if (scene.spawnPositions?.length !== scene.objectCount || scene.goalPositions?.length !== scene.objectCount ||
+          scene.objectMasses?.length !== scene.objectCount)
+        fail("Matched scenes require a spawn, goal and mass for every part.");
+    }
+    if ((scene.objectMasses || scene.goalPositions) && !sim.Environment.supportsMatchedScene)
+      fail("Update ARMATURE to use objectMasses or goalPositions.");
+    let revision;
+    if ("studioProject" in scene) {
+      if (!sim.studio) fail("Update ARMATURE for Studio policy execution.");
+      if (goal != null || tolerance != null || Object.keys(scene).length !== 1)
+        fail("Studio objectives cannot be overridden by task settings.");
+      const { authoring, authoredConfig } = sim.studio;
+      const result = authoring.read(scene.studioProject, { executable: true });
+      if (!result.ok) fail(result.errors.map(e => e.path + " " + e.message).join("; "));
+      if (result.project.robotId !== rig.robot) fail("Studio project robot must match the rig.");
+      revision = authoring.revision(result.project);
+      // Policy budget does not depend on the baseline controller's stage timeouts.
+      scene = { ...authoredConfig(result.project), controller: "external", maxSteps: 3600 };
+    } else if (scene.composition || scene.controller === "external") {
+      fail("Use studioProject for Composer scenes.");
+    }
+    episode = null;
     env.reset({ ...scene, seed });
+    if (match && env.objects.some((body, i) => body.mass !== scene.objectMasses[i]))
+      fail("ARMATURE body masses differ from the matched scene.");
     const reach = env.config.task === "reach";
-    const relations = goal
+    const objective = env.policyEvaluator?.objective;
+    const relations = objective ? objective.goals.map(g => {
+      const a = env.objects.findIndex(body => body.composerId === g.object);
+      if (a < 0) fail("Missing placement part.");
+      return { rel: "at", a, b: a, targetId: g.target, tolerance: g.tolerance, angle: g.angle };
+    }) : goal
       ? parseGoal(goal)
       : reach
         ? []
         : env.objects.map((_, i) => ({ rel: "at", a: i, b: i }));
     episode = {
-      random: mulberry32(seed * 7919 + 17),
+      random: mulberry32(match?.trackerSeed ?? (seed * 7919 + 17)),
       target: env.q.slice(),
       mark: "start",
+      revision,
+      entities: objective && env.objects.map(body =>
+        env.policyEvaluator.project.entities.find(item => item.id === body.composerId)),
       goal: relations,
       goalNames: new Set(relations.map(relationName)),
       // A task goal or tolerance means the harness judges success, not ARMATURE's criterion.
@@ -517,7 +599,10 @@ const handlers = {
       // Public task layout: what a cell drawing or fixture survey would give you.
       layout: {
         frame: "world",
-        goal: relations.map(({ rel, a, b }) => ({
+        ...(objective ? { objective: objective.kind, protect_distractors: objective.protectDistractors,
+          hold_ticks: objective.holdTicks } : {}),
+        goal: relations.map(({ rel, a, b, tolerance, angle }) => ({
+          ...(objective ? { tolerance_m: tolerance, angle_deg: angle } : {}),
           rel,
           a: `object_${a}`,
           b: `${rel === "at" ? "target" : "object"}_${b}`,
@@ -526,19 +611,25 @@ const handlers = {
           ? [{ name: "reach_target", position: env.reachGoal.slice() }]
           : env.goals.map((position, i) => ({
               name: `target_${i}`,
+              ...(objective ? { studio_id: relations.find(r => r.b === i)?.targetId } : {}),
               position: position.slice(),
               note: "object centre when placed",
-            })),
+            })).filter(t => !objective || t.studio_id),
         parts: env.objectSpecs.map((spec, i) => ({
           name: `object_${i}`,
           tracker_id: i,
+          ...(objective ? {
+            studio_id: env.objects[i].composerId, role: episode.entities[i].role,
+            appearance: { colour: episode.entities[i].color, rgb_hex: episode.entities[i].color },
+            dimensions_m: episode.entities[i].dimensions.map(v => v * partScale(i)),
+          } : {}),
           class: spec.id,
-          height_m: spec.height * env.config.sizeScale,
-          grip_width_m: spec.grip * env.config.sizeScale,
+          height_m: spec.height * partScale(i),
+          grip_width_m: spec.grip * partScale(i),
         })),
         home_tcp: env.model.homePoint.slice(),
         clearance_height_m: env.model.high,
-        tolerance: {
+        tolerance: objective ? { note: "Per-goal tolerances. Full footprint, rotation, release and settling also required." } : {
           at_m: tolerance?.at_m ?? AT_TOLERANCE_M,
           on_vertical_m: tolerance?.on_vertical_m ?? ON_VERTICAL_M,
           on_lateral_m: tolerance?.on_lateral_m ?? null,
@@ -602,7 +693,12 @@ const handlers = {
     fail(`Unknown arm service '${method}'.`);
   },
 
-  step({ n = 1, actions = false }) {
+  studioFrame,
+
+  step({ n = 1, actions = false, studioFrames = false }) {
+    if (studioFrames && (!env?.policyEvaluator || !Number.isInteger(n) || n < 1 || n > 64))
+      fail("Studio frame batches require 1 to 64 external ticks.");
+    const frames = [];
     const e = needEpisode();
     if (e.done) fail("Episode ended; call reset.");
     const first = e.actions.length;
@@ -611,10 +707,12 @@ const handlers = {
       env.step(e.target.slice());
       recordStep();
       refreshTracker();
+      if (studioFrames) frames.push(studioFrame());
     }
     const result = { step: env.steps, stamp: env.steps / CONTROL_HZ, done: e.done };
     // A live mirror (`rah live`) replays these in a browser studio to stay in step.
     if (actions) result.actions = e.actions.slice(first);
+    if (studioFrames) result.frames = frames;
     return result;
   },
 

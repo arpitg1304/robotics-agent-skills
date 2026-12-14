@@ -167,6 +167,17 @@ class ArmatureBackendTests(unittest.TestCase):
         self.assertEqual(self.rig.claim("holding", id=None), None)
         self.assertEqual(set(self.rig.step()), {"step", "stamp", "done"})
 
+    def test_matched_manifest_is_only_in_full_report(self):
+        from rah.runner import blind_report
+
+        self.rig._begin(load_task("stack-matched"), 6)
+        self.assertNotIn("objectMasses", json.dumps(self.rig.task))
+        report = self.rig._finish()["report"]
+        self.assertEqual(len(report["resolved_scene"]["objectMasses"]), 3)
+        self.assertNotIn("resolved_scene", blind_report(dict(report, seed=6)))
+        self.rig._begin(self.task, 6)
+        self.assertNotIn("resolved_scene", self.rig._finish()["report"])
+
     def test_tracker_is_rate_limited_and_in_its_own_frame(self):
         self.rig._begin(self.task, 1)
         first = self.rig.read("tracker")
@@ -488,14 +499,66 @@ class MujocoCameraTests(unittest.TestCase):
             self.assertTrue(list((Path(tmp) / "runs" / "r" / "episode-1" / "keyframes").glob("*.png")))
 
     def test_watching_is_refused_without_a_studio(self):
+        from unittest.mock import patch
         from rah.live.session import LiveSession
-        session = LiveSession(self.manifest, load_task("stack-blocks"), Path(tempfile.mkdtemp()), headless=False,
-                              speed=1, step_mode=False)
-        try:
-            with self.assertRaisesRegex(BackendError, "cannot be watched"):
-                session.start()
-        finally:
-            session.close()
+        with tempfile.TemporaryDirectory() as tmp, patch("rah.live.session.resolve_armature_home", return_value=Path(tmp)):
+            session = LiveSession(self.manifest, load_task("stack-blocks"), Path(tmp), headless=False,
+                                  speed=1, step_mode=False)
+            try:
+                with self.assertRaisesRegex(BackendError, "setup armature"):
+                    session.start()
+            finally:
+                session.close()
+
+    @unittest.skipUnless(ARMATURE, "ARMATURE checkout required to render native frames")
+    def test_native_camera_run_exports_studio_frames(self):
+        from rah.live.session import LiveSession
+        with tempfile.TemporaryDirectory() as tmp:
+            task = {**load_task("stack-blocks"), "tolerance": {"at_m": 0.01}}
+            session = LiveSession(self.manifest, task, Path(tmp), headless=True, speed=0, step_mode=False, frames=2)
+            try:
+                url = session.start()
+                with self.assertRaises(urllib.error.HTTPError) as denied:
+                    urllib.request.urlopen(url + "api/browser/next?timeout=0")
+                denied.exception.close()
+                self.assertEqual(denied.exception.code, 403)
+                session.rig._begin(task, 1)
+                state = session.backend.request("frame")
+                session.channel.request("native", stream=1, states=[state], speed=0)
+                session.episode = {"dir": Path(tmp), "seed": 1}
+                session._stream = 1
+                session._advance(34)
+                session._flush()
+                self.assertEqual(session.episode["timing"]["native_calls"], 2)
+                self.assertEqual(session.episode["timing"]["mirrored_ticks"], 34)
+                self.assertEqual(session._capture("overhead")["width"], 640)
+                for step in (2, 4, 30, 34):
+                    data = (Path(tmp) / "frames" / f"{step:06d}.jpg").read_bytes()
+                    self.assertTrue(data.startswith(bytes.fromhex("ffd8")))
+            finally:
+                session.close()
+
+
+class NativeChannelTests(unittest.TestCase):
+    def test_resume_redelivers_only_unacknowledged_states(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from rah.live.session import BrowserChannel
+        channel = BrowserChannel()
+        with ThreadPoolExecutor(1) as pool:
+            for step in (0, 12):
+                result = pool.submit(channel.request, "native", timeout=5, stream=1, states=[{"step": step}])
+                command = channel.next_command(2)
+                boot = channel.next_command(0, reconnect=True)
+                if step:
+                    self.assertTrue(boot["resume"])
+                    self.assertEqual(boot["states"][0]["step"], 0)
+                    boot = channel.next_command(0)
+                self.assertEqual(boot, command)
+                for _ in range(2):
+                    channel.deliver({"id": command["id"], "ok": True, "result": step})
+                self.assertEqual(result.result(), step)
+                self.assertIsNone(channel.next_command(0))
+            self.assertEqual(channel.next_command(0, reconnect=True)["states"], [{"step": 12}])
 
 
 @unittest.skipUnless(MUJOCO, "MuJoCo backend not installed (rah setup mujoco)")

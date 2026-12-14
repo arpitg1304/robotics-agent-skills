@@ -48,39 +48,70 @@ def load_rig(ref: str | Path) -> dict:
 
 
 def load_task(ref: str | Path) -> dict:
-    return load_json(resolve("tasks", ref), ("name", "instruction", "scene"))
+    path = resolve("tasks", ref)
+    data = load_json(path, ("name",))
+    if data.get("format") == "armature-project":
+        # Keep user-provided names out of output paths and raw scene data off the device bus.
+        seed = data.get("seed", 1)
+        if type(seed) is not int:
+            raise BackendError("Expected a numeric Studio project seed.")
+        return {
+            "name": "studio-placement",
+            "instruction": "Place each indicated part in its zone, release and let it settle. Respect protected distractors.",
+            "scene": {"studioProject": data},
+            "seeds": {"dev": [seed]},
+        }
+    for field in ("instruction", "scene"):
+        if field not in data:
+            raise BackendError(f"{path}: missing required field(s): {field}")
+    return data
 
 
 class Rig:
-    def __init__(self, backend: Backend, manifest: dict):
+    def __init__(self, backend: Backend, manifest: dict, *, inspector_cameras: bool = False):
         self._backend = backend
         self.manifest = manifest
         self.name = manifest["name"]
         #: Device descriptors keyed by device name, as reported by the backend.
-        configured = backend.request("configure", rig=manifest)
+        options = {"inspectorCameras": True} if inspector_cameras else {}
+        configured = backend.request("configure", rig=manifest, **options)
         self.devices: dict[str, dict] = configured["devices"]
         #: Safety envelope the backend enforces; leaving it ends the episode.
         self.safety: dict | None = configured.get("safety")
         #: Public episode context: instruction, cell layout, step budget.
         self.task: dict = {}
+        self._resolved_scene: dict | None = None
         self.done = True
 
     # -- episode lifecycle (used by the runner, not by applications) --
 
     def _begin(self, task: dict, seed: int) -> None:
+        if "studioProject" in task["scene"] and "studioProject" not in self._backend.capabilities.get("scene", []):
+            raise BackendError("Studio projects require the ARMATURE backend with placement-v1 support.")
+        matched = task["scene"].get("matched", False)
+        if matched and "matched" not in self._backend.capabilities.get("scene", []):
+            raise BackendError("This backend does not support matched scenes. Update the adapter and simulator.")
+        options = {}
+        if matched:
+            options["tracker"] = (self.manifest.get("peripherals") or {}).get("tracker")
         try:
             scene = expand_scene(task["scene"], seed, self.manifest["robot"],
-                                 lambda base: self._backend.request("reset", scene=base, seed=seed)["layout"])
+                                 lambda base: self._backend.request("reset", scene=base, seed=seed)["layout"],
+                                 **options)
         except SceneError as error:
             raise BackendError(str(error)) from None
         context = self._backend.request(
             "reset", scene=scene, goal=task.get("goal"), tolerance=task.get("tolerance"), seed=seed)
         self.task = {"name": task["name"], "instruction": task["instruction"], **context}
+        self._resolved_scene = scene if matched else None
         self.done = False
 
     def _finish(self) -> dict:
         self.done = True
-        return self._backend.request("finish")
+        result = self._backend.request("finish")
+        if self._resolved_scene is not None:
+            result["report"]["resolved_scene"] = self._resolved_scene
+        return result
 
     # -- application interface --
 

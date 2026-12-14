@@ -8,6 +8,12 @@
     <meta property="og:title" content="Robotics Agent Skills" />
     <meta property="og:description" content="Skills and a harness for coding agents that write robot programs, run them in simulation and show every step." />
     <meta property="og:image" content="https://arpitg1304.github.io/robotics-agent-skills/assets/social-preview.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://arpitg1304.github.io/robotics-agent-skills/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Robotics Agent Skills" />
+    <meta name="twitter:description" content="A coding agent writes the robot program, runs it in simulation, and shows you every step." />
+    <meta name="twitter:image" content="https://arpitg1304.github.io/robotics-agent-skills/assets/social-preview.png" />
     <style>
       :root {
         --bg: #0d1117; --panel: #161b22; --ink: #e6edf3; --muted: #8b949e; --line: #30363d;
@@ -23,6 +29,7 @@
       h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.08; margin: 10px 0 14px; letter-spacing: -0.01em; }
       .lede { font-size: 19px; color: #c9d1d9; max-width: 720px; margin: 0 0 24px; }
       .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+      .proof { font-size: 15.5px; color: var(--ink); max-width: 720px; margin: 0 0 24px; padding: 10px 14px; border-left: 3px solid var(--green); background: var(--panel); border-radius: 0 8px 8px 0; }
       .button { display: inline-block; padding: 10px 18px; border-radius: 8px; font-weight: 600; border: 1px solid var(--line); background: var(--chip); color: var(--ink); }
       .button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
       .button:hover { text-decoration: none; filter: brightness(1.1); }
@@ -60,9 +67,16 @@
         <div class="eyebrow">FOR AI CODING AGENTS</div>
         <h1>Robot behaviour as code,<br />checked step by step.</h1>
         <p class="lede">
-          Robotics Agent Skills teaches a coding agent to write robot programs: perceive with a
-          camera, move with checked primitives, verify each step, and repair from evidence. The
-          harness runs the program live in simulation and shows every step it took.
+          A coding agent writes the robot program, runs it in simulation, and shows you every step.
+          The program finds objects with a camera, moves through checked commands and verifies each
+          step; the agent repairs it from what the steps recorded, then proves it on scenes it never
+          saw.
+        </p>
+        <p class="proof">
+          In one recorded run, a fresh Claude Code agent got a simulated Franka Panda stacking
+          three blocks in 3 harness runs (about 4 minutes), scored 9/10 on held-out scenes, and
+          wrote down its one failure before it ran them.
+          <a href="https://github.com/arpitg1304/robotics-agent-skills/tree/main/evals/code-as-policy-stack-blocks">The run →</a>
         </p>
         <div class="actions">
           <a class="button primary" href="replays/panda-transfer-blocks/">Watch a replay</a>
@@ -76,7 +90,7 @@
           <code>rah live</code> shows a policy program running against the ARMATURE simulator. The
           scene is on the left; on the right, every step the policy declares, with its checks,
           results and camera keyframes. The same file runs as a fast batch with
-          <code>rah run</code>: five trials in about thirteen seconds.
+          <code>rah run</code>, on ARMATURE or MuJoCo: a camera episode in a few seconds.
         </p>
         <img class="shot" src="assets/code-as-policy/live-page.gif" alt="The rah live page: a simulated Franka Panda moves three blocks to their targets while the step list on the right advances through locate, approach, grasp, lift, carry, lower, release and verify for each block." />
       </section>
@@ -123,29 +137,28 @@
 
       <section>
         <h2>Try it</h2>
-        <p class="sub">Install the skills into your agent, and the harness to run policies. Needs Python 3.10+, Node.js 22+ and Chrome.</p>
-<pre><code># Skills, as Claude Code plugins
+        <p class="sub">Install the harness and MuJoCo (Python 3.10+ and git), then the skills into your agent. Watching runs live needs ARMATURE, which needs Node.js 22+ and Chrome.</p>
+<pre><code># Harness, with MuJoCo
+git clone https://github.com/arpitg1304/robotics-agent-skills.git &amp;&amp; cd robotics-agent-skills
+pip install ./robot-env-protocol ./harness &amp;&amp; rah setup mujoco
+
+# An agent-written camera policy: one episode in a few seconds, then the held-out seeds
+rah run    harness/examples/camera_stack/policy.py --rig mujoco-panda-cameras --task stack-blocks --seeds 1 --keyframes
+rah verify harness/examples/camera_stack/policy.py --rig mujoco-panda-cameras --task stack-blocks
+
+# Skills, as Claude Code plugins, then ask your agent for a policy
 /plugin marketplace add arpitg1304/robotics-agent-skills
 /plugin install code-as-policy@robotics-agent-skills
 
-# Harness
-git clone https://github.com/arpitg1304/robotics-agent-skills.git &amp;&amp; cd robotics-agent-skills
-pip install ./robot-env-protocol ./harness &amp;&amp; rah setup armature
-
-# Watch the reference camera policy, step by step
+# Watch a policy live, step by step, and export a replay page like the ones above
+rah setup armature
 rah live harness/examples/camera_pick_place/policy.py --rig armature-panda-cameras --task transfer-blocks
-
-# Iterate on a policy: the dev seeds as a fast batch (seconds), then the held-out seeds
-rah run    policy.py --rig armature-panda-cameras --task transfer-blocks
-rah verify policy.py --rig armature-panda-cameras --task transfer-blocks
-
-# Export a run as a replay page like the ones above
-rah run policy.py ... --frames
+rah run  policy.py --rig armature-panda-cameras --task transfer-blocks --frames
 rah export runs/&lt;run&gt; --out my-replay</code></pre>
       </section>
 
       <section>
-        <h2>27 skills in 7 plugins</h2>
+        <h2>28 skills in 7 plugins</h2>
         <table>
           <tr><td>code-as-policy</td><td><span>Robot behaviour as checked programs: perception, motion, monitoring, repair, evaluation, plus safety and onboarding for real hardware</span></td></tr>
           <tr><td>ros</td><td><span>ROS 2 and ROS 1: nodes, QoS, lifecycle, launch, migration</span></td></tr>
@@ -153,15 +166,16 @@ rah export runs/&lt;run&gt; --out my-replay</code></pre>
           <tr><td>robot-perception</td><td><span>Cameras, LiDAR, depth, calibration, point clouds, fusion</span></td></tr>
           <tr><td>robot-deployment</td><td><span>Bringup, Docker, web integration, security</span></td></tr>
           <tr><td>robot-learning</td><td><span>LeRobot, imitation learning, reinforcement learning, data quality</span></td></tr>
-          <tr><td>robot-simulation</td><td><span>MuJoCo, Isaac Sim, the rah harness</span></td></tr>
+          <tr><td>robot-simulation</td><td><span>ARMATURE authoring, MuJoCo, Isaac Sim, the rah harness</span></td></tr>
         </table>
       </section>
 
       <footer>
         <p class="note">
-          Everything shown here runs in the ARMATURE simulator (velocity-limited kinematic servos,
-          approximate collision, ideal RGB-D). It shows that a program's logic and perception are
-          sound in simulation; it is not evidence about real hardware.
+          Everything shown here runs in simulation: ARMATURE (velocity-limited kinematic servos,
+          approximate collision) or MuJoCo (rigid-body contact, with settings chosen by measurement,
+          not fitted to a real robot). It shows that a program's logic and perception are sound in
+          simulation; it is not evidence about real hardware.
         </p>
         <p>Apache-2.0 · <a href="https://github.com/arpitg1304/robotics-agent-skills">github.com/arpitg1304/robotics-agent-skills</a></p>
       </footer>

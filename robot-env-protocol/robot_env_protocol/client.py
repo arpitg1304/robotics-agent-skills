@@ -40,6 +40,15 @@ class Backend:
         return self.info.get("capabilities") or {"mirror": True}
 
     def request(self, op: str, **fields) -> dict:
+        scene = fields.get("scene") if op == "reset" else None
+        if isinstance(scene, dict) and "matched" in scene:
+            from .scenes import scene_digest
+
+            if "matched" not in self.capabilities.get("scene", []):
+                raise BackendError("Backend does not advertise matched scenes.")
+            header = scene["matched"]
+            if not isinstance(header, dict) or header.get("sha256") != scene_digest(scene):
+                raise BackendError("Resolve the matched scene with expand_scene before reset (missing or stale digest).")
         process = self._process
         try:
             process.stdin.write(json.dumps({"op": op, **fields}) + "\n")

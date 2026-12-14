@@ -3,7 +3,7 @@
 # 🤖 Robotics Agent Skills
 
 **A coding agent writes the robot program, runs it in simulation, and shows you every step.**<br>
-Plus 28 skills that teach coding agents ROS 2, perception, LeRobot, MuJoCo and more.
+Use the Robotics Agent Harness (RAH) with Armature or MuJoCo, or install any of 28 robotics skills.
 
 [![validate](https://github.com/arpitg1304/robotics-agent-skills/actions/workflows/validate.yml/badge.svg)](https://github.com/arpitg1304/robotics-agent-skills/actions/workflows/validate.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
@@ -17,7 +17,9 @@ Plus 28 skills that teach coding agents ROS 2, perception, LeRobot, MuJoCo and m
 
 </div>
 
----
+<p align="center">
+  <img src="docs/assets/code-as-policy/live-page.gif" width="880" alt="The rah live page: a simulated Franka Panda moves three blocks to their targets while the step list on the right advances through locate, approach, grasp, lift, carry, lower, release and verify, each with its checks and camera keyframes.">
+</p>
 
 > In one recorded run, a fresh Claude Code agent got a simulated Franka Panda stacking three
 > blocks in 3 harness runs (about 4 minutes), scored 9/10 on held-out scenes, and wrote down its
@@ -31,8 +33,8 @@ Plus 28 skills that teach coding agents ROS 2, perception, LeRobot, MuJoCo and m
 | You want to… | Go to |
 | --- | --- |
 | See an agent-written robot program run, without installing anything | ▶️ [Replay pages](https://arpitg1304.github.io/robotics-agent-skills/replays/panda-transfer-blocks/), opened in the browser |
-| Have your agent program a simulated robot arm | [Try it](#try-it): MuJoCo, two commands, no browser needed |
-| Build a workcell and test a scripted task without a browser | [ARMATURE project authoring](harness/README.md#author-a-studio-project) |
+| Have your agent program a simulated robot arm | [Try it](#try-it): MuJoCo with a camera policy, no browser needed |
+| Build a workcell and test a scripted task without a browser | [Run an Armature workcell](#run-an-armature-workcell) |
 | Make your agent write better ROS 2, perception or LeRobot code | [Robotics knowledge skills](#-robotics-knowledge-skills) |
 | Connect a simulator or a robot to agent harnesses | [robot-env-protocol](robot-env-protocol/README.md) |
 
@@ -59,10 +61,6 @@ The agent is the engineer, not the controller. It writes a program that finds ob
 camera, moves the arm through checked motion commands, and verifies each step by looking again.
 The program runs on its own, with no model in the loop. Afterwards the agent reads what each
 step recorded and edits the code.
-
-<p align="center">
-  <img src="docs/assets/code-as-policy/live-page.gif" width="880" alt="The rah live page: a simulated Franka Panda moves three blocks to their targets while the step list on the right advances through locate, approach, grasp, lift, carry, lower, release and verify, each with its checks and camera keyframes.">
-</p>
 
 Recorded runs, as pages you can scrub through and inspect step by step:
 
@@ -93,35 +91,64 @@ works from the recorded numbers and text.
 
 ### Try it
 
-Needs Python 3.10+ and git.
+Start with Python 3.10+ and Git. Run these commands in Bash or zsh.
 
 ```bash
 git clone https://github.com/arpitg1304/robotics-agent-skills.git
 cd robotics-agent-skills
-python3 -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 pip install ./robot-env-protocol ./harness
-rah setup mujoco          # MuJoCo and the Panda and SO-101 models, in their own environment (about 70 MB)
-
-POLICY=harness/examples/camera_stack/policy.py
-RIG="--rig mujoco-panda-cameras --task stack-blocks"
-
-rah run    $POLICY $RIG --seeds 1 --keyframes   # one episode, a few seconds; camera images per step in runs/
-rah run    $POLICY $RIG                         # the five dev seeds
-rah verify $POLICY $RIG                         # the ten held-out seeds
 ```
 
-To watch runs live, step by step, in a browser page, add ARMATURE (needs Node.js 22+ and
-Chrome):
+Choose a workflow below. Each starts in the repository root with the environment active.
+
+#### Stack blocks in MuJoCo
+
+Run one scene with camera keyframes, then try the five development scenes. Use the ten held-out scenes once the policy is final.
 
 ```bash
-rah setup armature && rah doctor
-POLICY=harness/examples/camera_pick_place/policy.py
-RIG="--rig armature-panda-cameras --task transfer-blocks"
-
-rah live $POLICY $RIG             # watch the reference camera policy
-rah live $POLICY $RIG --step      # start paused; advance one step at a time
-rah run  $POLICY $RIG --frames && rah export runs/<run> --out my-replay   # a replay page you can share
+rah setup mujoco
+POLICY=harness/examples/camera_stack/policy.py
+rah run "$POLICY" --rig mujoco-panda-cameras --task stack-blocks --seeds 1 --keyframes
+rah run "$POLICY" --rig mujoco-panda-cameras --task stack-blocks
+rah verify "$POLICY" --rig mujoco-panda-cameras --task stack-blocks
 ```
+
+#### Run an Armature workcell
+
+With Node.js 22+, run the four-bolt example headlessly. If you already have a built Armature checkout, set `ARMATURE_HOME` to its path and skip the clone and build.
+
+```bash
+export ARMATURE_HOME="$PWD/../armature"
+git clone https://github.com/arpitg1304/armature.git "$ARMATURE_HOME"
+npm ci --prefix "$ARMATURE_HOME"
+npm run build --prefix "$ARMATURE_HOME"
+rah author run --project "$ARMATURE_HOME/examples/fasten-bolt.json" --summary
+```
+
+Look for `result.status` equal to `succeeded`. This scripted task checks tool alignment and turns with an ideal spindle. To design your own scene, see the [Armature authoring skill](skills/armature-authoring/SKILL.md) and [project guide](harness/README.md#author-a-studio-project).
+
+#### Watch a Python policy in Armature
+
+With Node.js 22+ and Chrome, watch a Panda move three blocks using cameras. If you already set `ARMATURE_HOME` above, skip `rah setup armature`. Add `--step` to `rah live` to start paused.
+
+```bash
+rah setup armature
+rah doctor
+POLICY=harness/examples/camera_pick_place/policy.py
+rah live "$POLICY" --rig armature-panda-cameras --task transfer-blocks
+```
+
+To save a replay instead, run one episode and open `http://127.0.0.1:8000/` after the server starts.
+
+```bash
+rah run harness/examples/camera_pick_place/policy.py --rig armature-panda-cameras --task transfer-blocks --seeds 1 --frames --out runs/transfer
+rah export runs/transfer --out runs/my-replay
+python3 -m http.server 8000 --bind 127.0.0.1 --directory runs/my-replay
+```
+
+#### Ask your agent to write a policy
 
 To have your agent write a policy, install the skills and ask:
 

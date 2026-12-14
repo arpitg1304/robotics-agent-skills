@@ -91,16 +91,17 @@
     {
       "name": "robot-simulation",
       "displayName": "Robot simulation",
-      "description": "MuJoCo, NVIDIA Isaac Sim and Isaac Lab, and the closed-loop robot-app-harness workflow for writing robot apps and verifying them in simulation.",
+      "description": "ARMATURE project authoring, MuJoCo, NVIDIA Isaac Sim and Isaac Lab, and the closed-loop robot-app-harness workflow for writing robot apps and verifying them in simulation.",
       "source": "./",
       "strict": false,
       "category": "development",
-      "keywords": ["robotics", "simulation", "mujoco", "isaac-sim", "isaac-lab", "harness"],
+      "keywords": ["robotics", "simulation", "mujoco", "isaac-sim", "isaac-lab", "armature", "harness"],
       "license": "Apache-2.0",
       "repository": "https://github.com/arpitg1304/robotics-agent-skills",
       "skills": [
         "./skills/mujoco",
         "./skills/isaac-sim",
+        "./skills/armature-authoring",
         "./skills/robot-app-harness"
       ]
     },

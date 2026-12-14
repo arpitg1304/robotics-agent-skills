@@ -18,6 +18,9 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
 
 ### Added
 
+- The `armature-authoring` skill and `rah author` command let agents inspect, patch, preview and execute Studio projects against a built ARMATURE checkout.
+- The harness can evaluate Python placement policies, inspect recorded trials and display native MuJoCo states in the Studio viewer. The protocol includes matched bench scenes and evaluator frame metadata.
+
 - **Policies:** one program format for the harness. A policy is a Python program of named
   steps using `rah.policy`; the same file runs as a fast batch (`rah run`, `rah verify`, with
   episodes side by side) and watched step by step (`rah live`: status, inputs, results, checks,
@@ -78,6 +81,14 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
   contract, notes, program and reports.
 
 ### Changed
+
+- README and landing page lead with what the project does and an agent's measured result, with a
+  "Start here" table. "Try it" starts on MuJoCo: no Node.js or browser needed. The results table
+  covers the policies on both simulators (held-out seeds), and the social preview shows a live run.
+- After `rah run`, the summary suggests the next command: the first failed step's records, how to
+  watch or see the failing seed, or `rah verify` once the dev seeds pass. The summary line says
+  "@ program" instead of "@ app".
+- The harness no longer describes itself as running on hardware, which is not built yet.
 
 - `rah init` writes a policy (`policy.py`); `--app` writes the older `run(rig)` app, which
   `rah run --app` still runs.

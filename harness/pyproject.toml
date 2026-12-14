@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "robot-harness"
 dynamic = ["version"]
-description = "Develop robot software with a coding agent: probe the rig, write the app, prove it in simulation, then run it on hardware."
+description = "Develop robot programs with a coding agent: write a policy, run it in simulation, read every step, verify on held-out seeds."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }

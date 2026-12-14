@@ -47,6 +47,13 @@
       pre { background: #f6f8fa; padding: 6px 8px; border-radius: 6px; overflow: auto; font-size: 11.5px; margin: 4px 0; max-height: 160px; }
       #log { font-family: ui-monospace, Menlo, monospace; font-size: 11px; max-height: 110px; overflow: auto; padding: 6px 14px; background: #0f1419; color: #d3dae3; white-space: pre-wrap; }
       .pass { color: var(--ok); } .fail { color: var(--bad); }
+      #timeline:not([hidden]) { position:absolute; bottom:18px; left:4%; right:4%; display:flex; align-items:center;
+        flex-wrap:wrap; gap:12px; padding:12px 16px; border-radius:12px; border:1px solid #445765;
+        background:#111920f2; color:#edf4fa; font-size:13px; font-variant-numeric:tabular-nums; }
+      #timeline strong { color:#c3ef74; }
+      #timeline input { flex:1; min-width:70px; accent-color:#c3ef74; cursor:pointer; }
+      #timeline :is(select,button) { background:#283743; color:white; border-color:#445765; }
+      #timeline button:disabled { opacity:.6; }
     </style>
   </head>
   <body>
@@ -59,7 +66,16 @@
       <button id="studioUi" title="Show the full ARMATURE studio interface">Studio UI</button>
     </header>
     <main>
-      <div id="studioWrap"><iframe id="studio" src="studio.html" title="ARMATURE studio"></iframe></div>
+      <div id="studioWrap"><iframe id="studio" src="studio.html" title="ARMATURE studio"></iframe>
+        <div id="timeline" hidden>
+          <strong>MuJoCo</strong>
+          <select id="perspective" aria-label="Viewer camera"></select>
+          <output id="timecode"></output>
+          <input id="history" type="range" min="0" max="0" value="0" aria-label="Review recent simulation states">
+          <span id="gaps"></span>
+          <button id="latest">Live</button>
+        </div>
+      </div>
       <aside>
         <div class="section">
           <div class="controls">
@@ -184,7 +200,69 @@
         return { zip: btoa(text) };
       }
 
+      // Full states only. Seeking changes the spectator, never the simulation or the policy.
+      const recent = [];
+      let streamId, review = null, skipped = 0;
+      function displayState(state, start = false) {
+        studio().spectator.show(state, start);
+        $("timecode").textContent = `${state.stamp.toFixed(2)} s · tick ${state.step}`;
+        $("history").max = recent.length - 1;
+        $("history").value = Math.max(0, recent.indexOf(state));
+        $("gaps").textContent = skipped ? `${skipped} skipped` : "";
+        $("latest").disabled = !review;
+        $("latest").textContent = review ? "Return to live" : "Live";
+      }
+      $("perspective").onchange = e => studio().spectator.camera(e.target.value);
+      $("history").oninput = e => {
+        review = recent[Number(e.target.value)];
+        displayState(review);
+      };
+      $("latest").onclick = () => { review = null; displayState(recent.at(-1)); };
+
+      async function native({stream, states, speed: rate, frame_every: every, resume}) {
+        const api = await waitForStudio();
+        if (!api.spectator) throw Error("Rebuild ARMATURE with state frame support (npm run build).");
+        if (!chromeStyle) setChrome(true);
+        $("studioUi").hidden = true;
+        $("timeline").hidden = false;
+        const frames = [];
+        let due = performance.now();
+        for (const state of states) {
+          const start = stream !== streamId;
+          if (start) {
+            streamId = stream;
+            recent.length = skipped = 0;
+            review = null;
+            $("perspective").replaceChildren(new Option("Orbit", ""),
+              ...state.cameras.map(c => new Option(c.name, c.name)));
+            $("timeline").title = "Model SHA-256 " + state.modelHash;
+          }
+          const previous = recent.at(-1);
+          if (previous && previous.modelHash !== state.modelHash) throw Error("Unexpected model change");
+          if (!previous || state.step > previous.step) {
+            if (previous) skipped += state.step - previous.step - 1;
+            recent.push(state);
+            if (recent.length > 1800) recent.shift();
+            if (review && review.step < recent[0].step) review = recent[0];
+          } else if (resume) continue;
+          if (every && state.step % every === 0) {
+            api.spectator.show(state, start);
+            api.spectator.camera("");
+            frames.push({tick: state.step, jpeg: sceneFrame(640)});
+            api.spectator.camera($("perspective").value);
+          }
+          displayState(review || recent.at(-1), start && !frames.length);
+          if (rate > 0 && previous && state.stamp > previous.stamp) {
+            due += 1000 * (state.stamp - previous.stamp) / rate;
+            const wait = due - performance.now();
+            if (wait > 1) await sleep(wait);
+          }
+        }
+        return {frames};
+      }
+
       const commands = {
+        native,
         async ready() {
           const api = await waitForStudio();
           // Every camera capture raises a "Download prepared" toast in the studio; never show it.
@@ -210,7 +288,7 @@
         reset({ robot, config }) {
           studio().reset({ ...config, robotId: robot });
           ticks = 0;
-          return {};
+          return config.cameras ? { cameras: studio().cameras.config } : {};
         },
         async play({ actions, speed: requested, frame_every: every = 0, frame_width: width = 640 }) {
           const api = studio();
@@ -234,11 +312,17 @@
       };
 
       async function driver() {
+        const key = location.hash.slice(1);
+        if (!key) return;
+        const headers = {"X-RAH-Viewer": key, "Content-Type": "application/json"};
+        let reconnect = true;
         for (;;) {
           let command;
           try {
-            command = await (await fetch("/api/browser/next?timeout=20")).json();
-          } catch { await sleep(500); continue; }
+            const response = await fetch("/api/browser/next?timeout=20&resume=" + Number(reconnect), {headers});
+            command = await response.json();
+            reconnect = false;
+          } catch { reconnect = true; await sleep(500); continue; }
           if (!command.op) continue;
           let response;
           try {
@@ -246,7 +330,11 @@
           } catch (error) {
             response = { id: command.id, ok: false, error: String(error?.message || error) };
           }
-          await fetch("/api/browser/result", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(response) });
+          if (command.resume) continue;
+          try {
+            const ack = await fetch("/api/browser/result", { method: "POST", headers, body: JSON.stringify(response) });
+            if (!ack.ok) reconnect = true;
+          } catch { reconnect = true; await sleep(500); }
         }
       }
 

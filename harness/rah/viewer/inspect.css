@@ -1,0 +1,324 @@
+body {
+  --rail: clamp(370px, 31vw, 490px);
+  --bar: 54px;
+  --foot: 246px;
+  --ink: #edf5fa;
+  --rule: #344653;
+  --lime: #c3ef74;
+  background: #111a21;
+}
+body > header,
+body > .app > *:not(main),
+body > .app > main > *:not(#canvas),
+body > #recorder,
+body > #studioNotification {
+  display: none !important;
+}
+body .app {
+  display: contents !important;
+}
+body .app > main {
+  display: block !important;
+  position: fixed !important;
+  inset: var(--bar) var(--rail) var(--foot) 0;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0;
+  min-height: 0;
+}
+#evaluation {
+  font: 14px/1.45 system-ui;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+#evaluation header,
+.evRow,
+#evTools,
+#evQuick,
+#evFeeds {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#evaluation header {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--bar);
+  background: #10181f;
+  gap: 16px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--rule);
+}
+#evaluation header b {
+  letter-spacing: 3px;
+}
+#evaluation em,
+#evTime {
+  color: var(--lime);
+}
+#evaluation header strong {
+  margin-left: auto;
+  font-size: 12px;
+  color: #ffcd90;
+  border: 1px solid #85664d;
+  border-radius: 6px;
+  padding: 4px 10px;
+}
+#evTask,
+#evLegend {
+  font-size: 13px;
+  color: #b9ccda;
+  margin-left: auto;
+}
+#evaluation aside {
+  position: fixed;
+  inset: var(--bar) 0 0 auto;
+  width: var(--rail);
+  background: #172129;
+  padding: 0 18px 24px;
+  border-left: 1px solid var(--rule);
+  overflow: auto;
+}
+#evaluation h2 {
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: -0.2px;
+  margin: 16px 0 10px;
+  color: var(--ink);
+}
+#evaluation p {
+  font-size: 13px;
+  color: #b6c9d5;
+  line-height: 1.55;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+#evaluation button,
+#evaluation select {
+  width: auto;
+  min-width: 0;
+  min-height: 33px;
+  font-size: 13px;
+  border: 1px solid #3b5263;
+  background: #20303d;
+  border-radius: 7px;
+  padding: 6px 10px;
+  color: var(--ink);
+}
+#evaluation button:hover {
+  border-color: var(--lime);
+}
+#evaluation #evJump {
+  width: 100%;
+  border-color: #bd835a;
+  background: #382d26;
+  color: #ffd5ab;
+}
+#evFeeds figure {
+  margin: 0;
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+#evFeeds canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4/3;
+  border-radius: 7px;
+  background: #111;
+}
+#evFeeds figcaption {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #0f171edf;
+  font-size: 11px;
+}
+#evaluation dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin: 8px 0;
+  gap: 6px;
+}
+#evaluation dt {
+  color: #adc1cf;
+}
+#evaluation dd {
+  margin: 0;
+  text-align: right;
+}
+#evaluation table {
+  width: 100%;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+#evaluation :is(th, td) {
+  text-align: right;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--rule);
+}
+#evaluation th {
+  color: #9eb5c4;
+  font-weight: 500;
+}
+#evaluation :is(th, td):first-child {
+  text-align: left;
+}
+#evaluation details {
+  background: none;
+  padding: 10px;
+  font-size: 13px;
+}
+#evTools {
+  position: fixed;
+  top: calc(var(--bar) + 12px);
+  left: 14px;
+  right: calc(var(--rail) + 14px);
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+#evTools > * {
+  pointer-events: auto;
+}
+#evTools label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 9px;
+  font-size: 12px;
+  margin: 0;
+  color: white;
+  background: #111b24ef;
+  border-radius: 6px;
+}
+#evTools label:nth-of-type(1) {
+  margin-left: auto;
+  color: var(--lime);
+}
+#evTools label:nth-of-type(2) {
+  color: #65ddff;
+}
+#evTools label:nth-of-type(3) {
+  color: #ffb273;
+}
+#evaluation input {
+  accent-color: var(--lime);
+}
+#evTimeline {
+  position: fixed;
+  inset: auto var(--rail) 0 0;
+  height: var(--foot);
+  padding: 12px 20px;
+  border-top: 1px solid var(--rule);
+  background: #111b24;
+}
+.evRow {
+  margin-bottom: 8px;
+}
+#evTime {
+  margin-left: auto;
+  white-space: nowrap;
+}
+#evMark {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#evaluation #evPolicy {
+  flex: 1;
+}
+#evPlot {
+  width: 100%;
+  height: 68px;
+  display: block;
+  background: #0c141b;
+  border-radius: 4px;
+  cursor: crosshair;
+}
+#evScrub {
+  width: 100%;
+  margin: 5px 0 9px;
+  height: 16px;
+}
+#evaluation #evPlay {
+  background: var(--lime);
+  color: #1a280e;
+  min-width: 92px;
+  font-weight: 650;
+}
+@media (max-width: 980px) {
+  #evTask,
+  #evLegend {
+    display: none;
+  }
+  #evTools label:nth-of-type(1) {
+    margin-left: 0;
+  }
+  #evTimeline {
+    padding: 10px;
+  }
+  .evRow {
+    gap: 4px;
+  }
+}
+@media (max-width: 760px) {
+  body {
+    --rail: 0px;
+    --bar: 42px;
+    --foot: 62vh;
+  }
+  #evaluation aside {
+    width: 100%;
+    top: calc(38vh + 214px);
+  }
+  #evTimeline {
+    height: 214px;
+    bottom: auto;
+    top: 38vh;
+  }
+  #evPlot {
+    height: 50px;
+  }
+  #evTools {
+    left: 5px;
+    top: 44px;
+    gap: 3px;
+  }
+  #evTools label {
+    padding: 3px;
+  }
+  #evaluation header {
+    padding: 0 8px;
+    gap: 6px;
+    font-size: 11px;
+  }
+  #evaluation button,
+  #evaluation select {
+    padding: 4px;
+    font-size: 12px;
+  }
+  #evTime {
+    font-size: 11px;
+  }
+}
+
+#evFeeds img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 7px;
+}
+#evaluation #evSample {
+  width: 100%;
+  margin-bottom: 8px;
+}
+#evaluation [hidden] {
+  display: none !important;
+}
+#evFeeds .sensor {
+  background: #193d31;
+  color: #dcffbe;
+}

@@ -2,11 +2,11 @@
 
 Up to three processes take part:
 
-- the backend bridge (Node), the authoritative simulator and evaluator;
+- the backend bridge (Node or Python), the authoritative simulator and evaluator;
 - the policy, a separate program that calls the primitives below over HTTP (see `rah.policy`);
 - a browser with the ARMATURE studio, only when something needs to be seen: a person watching
-  (`rah live`), or a rig with cameras, whose images the studio renders. It re-simulates every
-  action in step with the bridge (the simulator is deterministic per seed).
+  (`rah live`), or a rig with cameras, whose images the studio renders. It displays full native MuJoCo states
+  or advances ARMATURE in step with its deterministic backend.
 
 The harness owns the motion primitives, safety and the evaluator, and records every step the
 policy declares (inputs, results, checks, state, and keyframes when asked).
@@ -19,6 +19,7 @@ import json
 import math
 import os
 import queue
+import secrets
 import shutil
 import subprocess
 import sys
@@ -57,40 +58,69 @@ class BrowserChannel:
     """Commands to the studio page, which long-polls for them and posts results back."""
 
     def __init__(self):
-        self._commands: queue.Queue = queue.Queue()
+        self._commands: dict[int, dict] = {}
+        self._available = threading.Condition()
+        self._generation = 0
+        self._sent: set[int] = set()
+        self._resume: dict | None = None
         self._results: dict[int, queue.Queue] = {}
         self._next_id = 0
-        self._lock = threading.Lock()
         self.connected = threading.Event()
 
     def request(self, op: str, timeout: float = 120, **fields):
-        with self._lock:
+        with self._available:
             self._next_id += 1
             command_id = self._next_id
             box: queue.Queue = queue.Queue(maxsize=1)
             self._results[command_id] = box
-        self._commands.put({"id": command_id, "op": op, **fields})
+            self._commands[command_id] = {"id": command_id, "op": op, **fields}
+            self._available.notify_all()
         try:
             response = box.get(timeout=timeout)
         except queue.Empty:
             raise BackendError(f"The studio page did not answer '{op}' within {timeout:g} s. Is it open?") from None
         finally:
-            self._results.pop(command_id, None)
+            with self._available:
+                self._results.pop(command_id, None)
+                self._commands.pop(command_id, None)
+                self._sent.discard(command_id)
         if not response.get("ok"):
             raise BackendError(f"Studio: {response.get('error', 'unknown error')}")
         return response.get("result")
 
-    def next_command(self, timeout: float):
+    def next_command(self, timeout: float, reconnect: bool = False):
         self.connected.set()
-        try:
-            return self._commands.get(timeout=timeout)
-        except queue.Empty:
-            return None
+        with self._available:
+            if reconnect:
+                self._generation += 1
+                self._available.notify_all()
+                # Only snapshots and startup are idempotent. Never repeat an action batch.
+                for key, command in self._commands.items():
+                    if command["op"] in ("native", "ready"):
+                        self._sent.discard(key)
+                if self._resume is not None:
+                    return self._resume
+            generation = self._generation
+            self._available.wait_for(lambda: self._commands.keys() - self._sent or self._generation != generation,
+                                     timeout)
+            if self._generation != generation or not self._commands.keys() - self._sent:
+                return None
+            key = min(self._commands.keys() - self._sent)
+            self._sent.add(key)
+            return self._commands[key]
 
     def deliver(self, response: dict) -> None:
-        box = self._results.get(response.get("id"))
-        if box is not None:
-            box.put(response)
+        with self._available:
+            key = response.get("id")
+            box = self._results.pop(key, None)
+            if box is None:
+                return
+            command = self._commands.pop(key)
+            self._sent.discard(key)
+            if command["op"] == "native" and response.get("ok"):
+                self._resume = {"op": "native", "stream": command["stream"],
+                                "states": command["states"][-1:], "speed": 0, "resume": True}
+            box.put_nowait(response)
 
 
 # --- session -----------------------------------------------------------------------------------
@@ -119,9 +149,16 @@ class LiveSession:
         self.rig: Rig | None = None
         self.backend: Backend | None = None
         self.episode: dict | None = None
-        self._pending_actions: list = []
+        self._pending_ticks: list = []
+        self.inspection = False
+        self._snapshots: list[dict] = []
+        self._marks: list[dict] = []
+        self.state_frames = False
+        self._stream = 0
+        self.browser_key = secrets.token_urlsafe(24)
         cameras = manifest.get("peripherals", {}).get("cameras")
         self.camera_spec = cameras or None
+        self.calibration = {}
         # Whether the browser studio is needed is decided in start(), once the backend has said what
         # it can do: it is needed to show the run, to record frames, or to render camera images
         # for a backend that has no `capture` of its own.
@@ -149,13 +186,16 @@ class LiveSession:
         capabilities = self.backend.capabilities
         self.backend_captures = bool(capabilities.get("capture"))
         self.use_browser = self.watched or self.frame_every > 0 or (self.camera_spec is not None and not self.backend_captures)
-        if self.use_browser and not capabilities.get("mirror"):
+        self.state_frames = (self.use_browser or self.inspection) and capabilities.get("stateFrames") == 1
+        if self.inspection and (not self.state_frames or self.backend.info.get("backend") != "mujoco"):
+            raise BackendError("--inspect requires the native MuJoCo backend with stateFrames v1.")
+        if self.use_browser and not (self.state_frames or capabilities.get("mirror")):
             raise BackendError(
                 f"The {self.backend.info.get('backend')} backend cannot be watched or recorded in the browser studio "
                 "yet; run it in batch (`rah run`, `rah verify`) without --frames.")
         if self.use_browser:
             at_m = (self.task.get("tolerance") or {}).get("at_m")
-            if at_m is not None and at_m < STUDIO_AT_TOLERANCE_M:
+            if not self.state_frames and at_m is not None and at_m < STUDIO_AT_TOLERANCE_M:
                 # The studio mirror ends its episode by ARMATURE's built-in rule (every part within
                 # 18 mm of its target, gripper open). With a tighter task tolerance it would stop
                 # rendering while the episode is still running, so refuse up front.
@@ -164,13 +204,13 @@ class LiveSession:
                     f"{STUDIO_AT_TOLERANCE_M * 1000:.0f} mm at which the ARMATURE studio ends an "
                     "episode by itself. Camera rigs and watched runs mirror the studio, so they "
                     "cannot run it; use a bench rig, or a tolerance of at least 18 mm.")
-            home = resolve_armature_home(self.manifest["backend"].get("home"))
+            home = resolve_armature_home(None if self.state_frames else self.manifest["backend"].get("home"))
             self.studio = home / STUDIO_BUILD
             if not self.studio.is_file():
                 raise BackendError(
                     f"{self.studio} not found. Run `rah setup armature` (it builds the studio page), which "
                     "watching a run and rigs with cameras need.")
-        self.rig = Rig(self.backend, self.manifest)
+        self.rig = Rig(self.backend, self.manifest, inspector_cameras=self.inspection)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{self.server.server_address[1]}/"
@@ -178,7 +218,7 @@ class LiveSession:
             return url
         node = shutil.which("node")
         self.browser = subprocess.Popen(
-            [node, str(BROWSER), url, str(home), "headless" if self.headless else "headed",
+            [node, str(BROWSER), url + "#" + self.browser_key, str(home), "headless" if self.headless else "headed",
              *([str(self.record)] if self.record else [])],
             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
         )
@@ -211,6 +251,20 @@ class LiveSession:
             if self.browser.stderr:
                 self.browser.stderr.close()
 
+    def _bind_cameras(self, config: dict) -> None:
+        """Use only calibrated devices allowed by both the project and the rig."""
+        self.calibration = {}
+        spec = self.manifest.get("peripherals", {}).get("cameras")
+        self.camera_spec = spec or None
+        if not spec or "cameras" not in config:
+            return
+        allowed = spec.get("names", ["overhead", "wrist"])
+        self.calibration = {c["id"]: c for c in config["cameras"]["cameras"]
+                            if c["enabled"] and c["id"] in allowed}
+        if not self.calibration:
+            raise BackendError("No enabled project camera matches this rig. Check camera IDs and mounts.")
+        self.camera_spec = {**spec, "names": list(self.calibration)}
+
     def devices(self) -> dict:
         devices = dict(self.rig.devices)
         if self.camera_spec:
@@ -221,6 +275,14 @@ class LiveSession:
                     "resolution": [self.camera_spec.get("width", 640), self.camera_spec.get("height", 480)],
                     "note": "Ideal pinhole RGB-D with class-agnostic segmentation: no labels, no object poses.",
                 }
+                if name in self.calibration:
+                    c = self.calibration[name]
+                    devices[name].update(
+                        resolution=[c["width"], c["height"]], mount=c["mount"],
+                        position_m=c["position"], rotation_xyz_deg=c["rotation"],
+                        vertical_fov_deg=c["fov"], clip_m=[c["near"], c["far"]],
+                        exposure_ev=c["exposureEV"],
+                    )
                 noise = self.camera_spec.get("noise")
                 if noise:
                     devices[name]["note"] = ("Pinhole RGB-D with class-agnostic segmentation (no labels, no object "
@@ -237,9 +299,23 @@ class LiveSession:
         directory.mkdir(parents=True, exist_ok=True)
         with self._lock:
             self.rig._begin(self.task, seed)
-            if self.use_browser:
+            self._pending_ticks.clear()
+            if self.state_frames:
+                self._stream += 1
+                initial = self.backend.request("frame")
+                if self.inspection:
+                    self._snapshots = [initial]
+                    self._marks = []
+                    self._camera_samples = []
+                    self._camera_bytes = self._omitted_samples = 0
+                if self.use_browser:
+                    self.channel.request("native", stream=self._stream, states=[initial], speed=0)
+            elif self.use_browser:
                 mirror = self.backend.request("mirror")
-                self.channel.request("reset", robot=mirror["robot"], config=mirror["config"])
+                self._bind_cameras(mirror["config"])
+                reply = self.channel.request("reset", robot=mirror["robot"], config=mirror["config"])
+                if self.calibration and reply.get("cameras") != mirror["config"]["cameras"]:
+                    raise BackendError("Studio did not apply the project calibration. Rebuild ARMATURE.")
             context = self._public_context()
             self.episode = {"seed": seed, "dir": directory, "steps": [], "open": {}, "context": context,
                             "views": 0, "log": []}
@@ -280,6 +356,16 @@ class LiveSession:
             first = next((s for s in self.episode["steps"] if s["status"] != "ok"), None)
             report["first_failed_step"] = first["name"] if first else None
             report["timing"] = self.episode.get("timing", {})
+            if self.inspection:
+                from .inspector import build_inspection
+                from .inspection_io import save_inspection
+                record = build_inspection(self._snapshots, report, seed=seed, marks=self._marks)
+                record.update(rig=self.manifest["name"], task=self.task["name"], backendVersion=self.backend.info["version"])
+                record.update(captures=self._camera_samples, omittedCaptures=self._omitted_samples,
+                              policyDigest=app_digest(Path(command[1])))
+                save_inspection(self.out_dir, seed, record)
+                self._camera_samples.clear()
+                self._snapshots.clear()
             self._write_episode(directory, result)
             self.episode = None
         public = blind_report(report) if self.blind else _public_report(report)
@@ -290,7 +376,7 @@ class LiveSession:
         context = json.loads(json.dumps(self.rig.task))
         for i, part in enumerate(context.get("layout", {}).get("parts", [])):
             name, colour = OBJECT_COLOURS[i % len(OBJECT_COLOURS)]
-            part["appearance"] = {"colour": name, "rgb_hex": colour}
+            part.setdefault("appearance", {"colour": name, "rgb_hex": colour})
             if self.camera_spec:
                 part.pop("tracker_id", None)
         return context
@@ -348,16 +434,25 @@ class LiveSession:
     # -- simulation --
 
     def _advance(self, n: int = 1) -> dict:
-        result = self.backend.request("step", n=n, actions=self.use_browser)
-        self.rig.done = result["done"]
-        if not self.use_browser:
-            return result
-        self._pending_actions.extend(result.get("actions", []))
-        # Watched: send actions in small batches so the studio animates smoothly. Headless: only
-        # when an image is needed (captures and keyframes flush first) or the episode ends.
-        if len(self._pending_actions) >= (6 if self.watched else 100000) or result["done"]:
-            self._flush()
-        return result
+        options = {"frames": True} if self.state_frames else {"actions": self.use_browser}
+        limit = 6 if self.watched else (30 if self.state_frames else 100000)
+        while True:
+            # A single long policy step must also respect the snapshot batch bound.
+            count = min(n, limit - len(self._pending_ticks)) if self.state_frames else n
+            result = self.backend.request("step", n=count, **options)
+            self.rig.done = result["done"]
+            if self.inspection:
+                self._snapshots.extend(result["frames"])
+            n -= count
+            if not self.use_browser:
+                if n > 0 and not self.rig.done:
+                    continue
+                return result
+            self._pending_ticks.extend(result["frames"] if self.state_frames else result.get("actions", []))
+            if len(self._pending_ticks) >= limit or result["done"]:
+                self._flush()
+            if n <= 0 or result["done"]:
+                return result
 
     def _sync(self) -> None:
         """Bring the watched studio up to date at the end of a primitive."""
@@ -365,14 +460,14 @@ class LiveSession:
             self._flush()
 
     def _flush(self) -> None:
-        if self._pending_actions:
-            actions, self._pending_actions = self._pending_actions, []
-            result = self._browser("play", actions=actions, speed=self.speed, timeout=600,
-                                   frame_every=self.frame_every)
+        if self._pending_ticks:
+            ticks, self._pending_ticks = self._pending_ticks, []
+            fields = {"stream": self._stream, "states": ticks} if self.state_frames else {"actions": ticks}
+            result = self._browser("native" if self.state_frames else "play", **fields,
+                                   speed=self.speed, timeout=600, frame_every=self.frame_every)
             if self.episode is not None:
                 self.episode.setdefault("timing", {})["mirrored_ticks"] = (
-                    self.episode.get("timing", {}).get("mirrored_ticks", 0) + len(actions))
-            if self.episode is not None:
+                    self.episode.get("timing", {}).get("mirrored_ticks", 0) + len(ticks))
                 for frame in (result or {}).get("frames", []):
                     path = self.episode["dir"] / "frames" / f"{frame['tick']:06d}.jpg"
                     path.parent.mkdir(exist_ok=True)
@@ -514,7 +609,16 @@ class LiveSession:
         if noise:
             view = add_noise(view, noise, self.episode["seed"], self.episode["views"])
         self.episode["views"] += 1
-        return encode_view(view)
+        encoded = encode_view(view)
+        if self.inspection:
+            # Keep exactly the RGB samples the policy saw, including configured noise.
+            size = len(encoded["rgb_png"])
+            if self._camera_bytes + size <= 32 * 1024 * 1024:
+                self._camera_bytes += size
+                self._camera_samples.append({k: encoded[k] for k in ("camera", "step", "stamp", "rgb_png")})
+            else:
+                self._omitted_samples += 1
+        return encoded
 
     def op_read(self, device: str) -> dict:
         """Latest sample from a device on the bus (arm, gripper, tracker). Check `stamp`."""
@@ -526,6 +630,8 @@ class LiveSession:
 
     def op_mark(self, label: str) -> dict:
         self.rig.mark(label)
+        if self.inspection:
+            self._marks.append({"step": self._snapshots[-1]["step"], "label": label})
         return {}
 
     # -- steps --
@@ -533,7 +639,7 @@ class LiveSession:
     def op_step_begin(self, name: str, inputs: dict | None = None, parent: str | None = None) -> dict:
         self._gate()
         self._flush()
-        self.rig.mark(name)
+        self.op_mark(name)
         step = {"name": name, "inputs": inputs or {}, "parent": parent, "status": "running",
                 "begin": self._state(), "t0": time.monotonic()}
         step["keyframe_before"] = self._keyframe(name, "before")
@@ -557,12 +663,31 @@ class LiveSession:
 
     def _capture(self, camera: str) -> dict:
         """A camera view with the privileged parts removed, from the backend or the studio."""
+        names = self.camera_spec.get("names", ["overhead", "wrist"])
+        if camera not in names:
+            raise PolicyError(f"No camera '{camera}' on this rig. Available cameras are {', '.join(names)}.")
         if self.backend_captures:
-            if camera not in self.camera_spec.get("names", ["overhead", "wrist"]):
-                raise PolicyError(f"No camera '{camera}' on this rig: {', '.join(self.camera_spec.get('names', []))}.")
             return decode_backend_capture(self.backend.request("capture", camera=camera), self.episode["seed"])
+        self._flush()
         raw = self._browser("capture", camera=camera)
-        return decode_capture(base64.b64decode(raw["zip"]), self.episode["seed"])
+        view = decode_capture(base64.b64decode(raw["zip"]), self.episode["seed"])
+        if self.calibration:
+            self._check_capture(camera, view)
+        return view
+
+    def _check_capture(self, camera: str, view: dict) -> None:
+        spec = self.calibration[camera]
+        width, height = spec["width"], spec["height"]
+        focal = height / (2 * math.tan(math.radians(spec["fov"]) / 2))
+        expected = [[focal, 0, width / 2], [0, focal, height / 2], [0, 0, 1]]
+        if view["camera"] != camera or (view["width"], view["height"]) != (width, height) or any(
+            not math.isclose(view["K"][i][j], expected[i][j], abs_tol=1e-7)
+            for i in range(3) for j in range(3)
+        ):
+            raise PolicyError("Captured camera calibration differs from the project.")
+        tick = self._state()["step"]
+        if view["step"] != tick or view["stamp"] != tick / self.rig.task["control_hz"]:
+            raise PolicyError(f"Stale camera sample at tick {view['step']}, expected {tick}.")
 
     def _keyframe(self, name: str, when: str):
         if not (self.keyframes and self.camera_spec) or self.rig.done:
@@ -635,7 +760,10 @@ def _handler(session: LiveSession):
             if url.path == "/studio.html":
                 return self._file(session.studio, "text/html; charset=utf-8")
             if url.path == "/api/browser/next":
-                command = session.channel.next_command(float(query.get("timeout", ["20"])[0]))
+                if self.headers.get("X-RAH-Viewer") != session.browser_key:
+                    return self.send_error(403)
+                command = session.channel.next_command(float(query.get("timeout", ["20"])[0]),
+                                                       reconnect=query.get("resume") == ["1"])
                 return self._json(command or {})
             if url.path == "/api/events":
                 return self._json({"events": session.events_since(int(query.get("since", ["0"])[0]))})
@@ -652,6 +780,8 @@ def _handler(session: LiveSession):
             except json.JSONDecodeError:
                 return self._json({"ok": False, "error": "invalid JSON"}, 400)
             if url.path == "/api/browser/result":
+                if self.headers.get("X-RAH-Viewer") != session.browser_key:
+                    return self.send_error(403)
                 session.channel.deliver(body)
                 return self._json({"ok": True})
             if url.path == "/api/control":
@@ -696,7 +826,7 @@ def _save_episode(out_dir: Path, manifest: dict, task: dict, seed: int, episode:
 def run_policy(manifest: dict, task: dict, policy: str, seeds: list[int], out_dir: Path, *, headless: bool,
                speed: float, step_mode: bool, timeout_s: float, split: str, note: str, keep_open: bool,
                record: Path | None = None, frames: int = 0, keyframes: bool | None = None,
-               jobs: int = 1, blind: bool = False) -> dict:
+               jobs: int = 1, blind: bool = False, inspection: bool = False) -> dict:
     """Run a policy program once per seed and write the run directory.
 
     Watched (not headless, or recording): one session, episodes in order, a live page.
@@ -714,6 +844,7 @@ def run_policy(manifest: dict, task: dict, policy: str, seeds: list[int], out_di
         made = LiveSession(manifest, task, out_dir, headless=headless, speed=speed, step_mode=step_mode,
                            record=record, frames=frames, keyframes=keyframes)
         made.blind = blind
+        made.inspection = inspection
         return made
 
     reports: dict[int, dict] = {}

@@ -13,6 +13,7 @@ Usage: python bridge.py <path-to-mujoco_menagerie>
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import math
 import random
@@ -23,6 +24,24 @@ from pathlib import Path
 
 import mujoco
 import numpy as np
+
+# This adapter runs by file path, in a separate interpreter without a protocol install.
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from robot_env_protocol.scenes import mulberry32  # noqa: E402
+
+
+def tracker_noise(seed, matched):
+    if not matched:
+        random_draw = random.Random(seed * 7919 + 17).gauss
+        return lambda: random_draw(0, 1)
+    # Same two draws and Box-Muller branch as the ARMATURE adapter.
+    uniform = mulberry32(matched["trackerSeed"])
+
+    def gaussian():
+        return math.sqrt(-2 * math.log(max(uniform(), 1e-12))) * math.cos(2 * math.pi * uniform())
+
+    return gaussian
+
 
 PROTOCOL = 1
 CONTROL_HZ = 30
@@ -47,6 +66,19 @@ COLOURS = ["#db7757", "#76b7e6", "#b5d47a"]
 
 
 # --- frames ----------------------------------------------------------------------------------
+
+
+WORLD_FROM_MJ = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], dtype=float)
+
+
+def world_quaternion(matrix, *, local_y_up=False):
+    """xyzw orientation in world. Boxes have Y-up local geometry; links retain native local axes."""
+    rotation = WORLD_FROM_MJ @ matrix.reshape(3, 3)
+    if local_y_up:
+        rotation = rotation @ WORLD_FROM_MJ.T
+    quat = np.empty(4)
+    mujoco.mju_mat2Quat(quat, rotation.ravel())
+    return quat[[1, 2, 3, 0]].tolist()
 
 
 def to_world(v) -> list[float]:
@@ -248,7 +280,10 @@ class Scene:
         for i, (part, position) in enumerate(zip(part_specs, spawn)):
             body = world.add_body(name=f"object_{i}", pos=to_mj(position))
             body.add_freejoint()
-            m = mass * (0.75 + 0.5 * rng.random()) if config.get("randomize") else mass
+            if "objectMasses" in config:
+                m = config["objectMasses"][i]
+            else:
+                m = mass * (0.75 + 0.5 * rng.random()) if config.get("randomize") else mass
             half = [s / 2 for s in part["size"]]
             body.add_geom(name=f"object_{i}", type=mujoco.mjtGeom.mjGEOM_BOX,
                           size=[half[0], half[2], half[1]], mass=m, material=f"part_{i % 3}",
@@ -299,6 +334,18 @@ class Scene:
                 cam_id = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, "robot/" + model_name)
             self.cameras[camera] = cam_id
         self.renderer = None
+        self.model_hash = None
+        self.frame_data = None
+        self.link_ids = {m.body(i).name.removeprefix("robot/"): i for i in range(m.nbody)
+                         if m.body(i).name.startswith("robot/")}
+        self.fixture_ids = {m.geom(i).name: i for i in range(m.ngeom) if m.geom_bodyid[i] == 0}
+
+    def binary_model(self):
+        """Avoid serializing meshes on the batch path, or retaining a second model in memory."""
+        buffer = np.empty(mujoco.mj_sizeModel(self.model), dtype=np.uint8)
+        mujoco.mj_saveModel(self.model, buffer=buffer)
+        self.model_hash = hashlib.sha256(buffer).hexdigest()
+        return buffer
 
 
 # --- the backend ------------------------------------------------------------------------------
@@ -388,12 +435,7 @@ class MujocoBackend:
         # Rotate MuJoCo's z-up quaternion into the harness frame (x, y, z) -> (x, z, -y).
         r = np.zeros(9)
         mujoco.mju_quat2Mat(r, np.array([w, x, y, z]))
-        r = r.reshape(3, 3)
-        c = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], dtype=float)  # mj -> world
-        rw = c @ r @ c.T
-        q = np.zeros(4)
-        mujoco.mju_mat2Quat(q, rw.flatten())
-        return [float(q[1]), float(q[2]), float(q[3]), float(q[0])]  # x, y, z, w
+        return world_quaternion(r, local_y_up=True)
 
     def _touching(self):
         """For each object, which fingers touch it."""
@@ -413,9 +455,12 @@ class MujocoBackend:
     def _grasped(self):
         return [i for i, fingers in self._touching().items() if len(fingers) == 2]
 
-    def _is_open(self):
+    def _open_threshold(self):
         r = self.robot
-        threshold = r["closed"] + OPEN_FRACTION * (r["open"] - r["closed"])
+        return r["closed"] + OPEN_FRACTION * (r["open"] - r["closed"])
+
+    def _is_open(self):
+        threshold = self._open_threshold()
         return self._width() >= threshold or (self.episode["target"][-1] >= threshold and not self._grasped())
 
     # -- devices --
@@ -445,7 +490,7 @@ class MujocoBackend:
         for i, part in enumerate(self.episode["parts"]):
             p = inverse @ (np.array(self._object(i)) - origin)
             if spec["noise_m"]:
-                p = p + np.array([self.episode["random"].gauss(0, 1) for _ in range(3)]) * spec["noise_m"]
+                p = p + np.array([self.episode["noise"]() for _ in range(3)]) * spec["noise_m"]
             objects.append({"id": i, "class": part["id"], "position": p.tolist(),
                             "orientation": self._object_quat(i)})
         return {"stamp": self.episode["steps"] / CONTROL_HZ, "frame": "tracker", "objects": objects}
@@ -454,7 +499,8 @@ class MujocoBackend:
         spec = self._tracker_spec()
         if not spec:
             return
-        period = max(1, round(CONTROL_HZ / spec["rate_hz"]))
+        ticks = CONTROL_HZ / spec["rate_hz"]
+        period = max(1, math.floor(ticks + 0.5) if self.episode["config"].get("matched") else round(ticks))
         if force or self.episode["steps"] % period == 0:
             self.episode["tracker"] = self._sample_tracker()
 
@@ -655,7 +701,9 @@ class MujocoBackend:
         for i, p in enumerate(config.get("spawnPositions") or []):
             if i < count:
                 spawn[i] = [p[0], parts[i]["height"] / 2 + 0.001, p[2]]
-        if config.get("task") == "stack":
+        if "goalPositions" in config:
+            goals = config["goalPositions"]
+        elif config.get("task") == "stack":
             goals, height = [], 0.0
             for p in parts:
                 goals.append([r["goal_x"], height + p["height"] / 2 + 0.001, 0.0])
@@ -669,30 +717,48 @@ class MujocoBackend:
     def hello(self):
         return {"protocol": PROTOCOL, "backend": "mujoco", "version": mujoco.__version__, "home": str(self.menagerie),
                 "robots": sorted(ROBOTS), "control_hz": CONTROL_HZ,
-                "capabilities": {"capture": True, "mirror": False, "replay": False,
+                "capabilities": {"stateFrames": 1, "binaryModel": 1, "capture": True, "mirror": False, "replay": False,
                                  "scene": ["spawnPositions", "friction", "padFriction", "mass", "randomize",
-                                           "objectCount", "maxSteps"],
+                                           "objectCount", "maxSteps", "matched", "objectMasses", "goalPositions"],
                                  "tasks": ["transfer", "stack"], "objects": sorted(OBJECTS)},
                 "fidelity": ("MuJoCo rigid-body dynamics with soft contacts and friction cones; position-servo "
                              "actuators with gravity compensation. Closer to hardware than a kinematic simulator, "
                              "but contact parameters are not identified against a real robot.")}
 
-    def configure(self, rig=None):
+    def configure(self, rig=None, inspectorCameras=False):
+        if type(inspectorCameras) is not bool:
+            fail("inspectorCameras must be a boolean.")
         if not rig or not rig.get("robot"):
             fail("Rig manifest needs a robot.")
         if rig["robot"] not in ROBOTS:
             fail(f"Unknown robot '{rig['robot']}'. Available: {', '.join(sorted(ROBOTS))}")
         self.rig, self.robot = rig, ROBOTS[rig["robot"]]
+        self.inspector_cameras = inspectorCameras
         self.episode = None
         self._build({"task": "transfer", "seed": 1}, 3)
         return {"devices": self._describe(), "safety": rig.get("safety")}
 
     def _build(self, config, count):
         parts, spawn, goals = self._layout(config, count)
-        cameras = ((self.rig.get("peripherals") or {}).get("cameras") or {}).get("names", [])
+        camera_spec = (self.rig.get("peripherals") or {}).get("cameras") or {}
+        self.capture_names = tuple(camera_spec.get("names", []))
+        # Include the ordinary camera placements in evaluator snapshots only.
+        # Never modify the rig, register new devices or allow extra capture calls.
+        cameras = list(self.capture_names)
+        if self.inspector_cameras:
+            cameras.extend(name for name in self.robot["cameras"] if name not in cameras)
         if self.scene is not None and self.scene.renderer is not None:
             self.scene.renderer.close()
         self.scene = Scene(self.menagerie, self.robot, config, parts, spawn, goals, cameras)
+        # Set the render target before hashing the MJB. Capturing an image must preserve model identity.
+        if cameras:
+            render = self.scene.model.vis.global_
+            self.scene.width = int(camera_spec.get("width", 640))
+            self.scene.height = int(camera_spec.get("height", 480))
+            if min(self.scene.width, self.scene.height) <= 0:
+                fail("Camera width and height must be positive.")
+            render.offwidth = max(render.offwidth, self.scene.width)
+            render.offheight = max(render.offheight, self.scene.height)
         self.ik_data = mujoco.MjData(self.scene.model)
         return parts, spawn, goals
 
@@ -713,8 +779,28 @@ class MujocoBackend:
                 fail(f"tolerance.{key} must be positive.")
         config = {"maxSteps": 1800, **scene, "seed": int(seed)}
         count = int(config.get("objectCount", 3))
+        matched = config.get("matched")
+        if "matched" in config:
+            if (not isinstance(matched, dict) or matched.get("version") != 1 or matched.get("seed") != seed
+                    or matched.get("robot") != self.robot["id"] or type(matched.get("trackerSeed")) is not int
+                    or matched.get("tracker") != (self.rig.get("peripherals") or {}).get("tracker")
+                    or config.get("randomize") is not False):
+                fail("Expected a resolved matched v1 scene for this rig and seed.")
+            if any(len(config.get(k, [])) != count for k in ("spawnPositions", "goalPositions", "objectMasses")):
+                fail("Matched scenes require a spawn, goal and mass for every part.")
+        if "objectMasses" in config:
+            masses = config["objectMasses"]
+            if len(masses) != count or not all(type(m) in (int, float) and math.isfinite(m) and m > 0 for m in masses):
+                fail("objectMasses must contain one positive mass per part.")
+        if "goalPositions" in config:
+            targets = config["goalPositions"]
+            if len(targets) != count or not all(len(t) == 3 and all(map(math.isfinite, t)) for t in targets):
+                fail("goalPositions must contain one finite xyz vector per part.")
         parts, spawn, goals = self._build(config, count)
         s, r = self.scene, self.robot
+
+        if matched and not np.allclose(s.model.body_mass[s.object_bodies], config["objectMasses"], rtol=1e-12, atol=0):
+            fail("MuJoCo body masses differ from the matched scene.")
 
         # Home: the Menagerie posture, then IK onto the home tool point with the tool pointing down.
         d = s.data
@@ -746,7 +832,7 @@ class MujocoBackend:
         else:
             relations = [("at", i, i) for i in range(n)]
         self.episode = {
-            "random": random.Random(seed * 7919 + 17), "steps": 0, "max_steps": int(config["maxSteps"]),
+            "noise": tracker_noise(seed, matched), "steps": 0, "max_steps": int(config["maxSteps"]),
             "target": list(q) + [r["open"]], "setpoint": list(q) + [r["open"]],
             "mark": "start", "marks": [[0, "start"]], "goal": relations,
             "goal_names": {self._relation_name(x) for x in relations}, "tolerance": tolerance or {},
@@ -838,13 +924,16 @@ class MujocoBackend:
             return {"tcp": self._fk(params.get("position"))}
         fail(f"Unknown arm service '{method}'.")
 
-    def step(self, n=1, actions=False):
+    def step(self, n=1, actions=False, frames=False):
         e = self._need()
         if e["done"]:
             fail("Episode ended; call reset.")
         s, r = self.scene, self.robot
         dt = 1.0 / CONTROL_HZ
         limits = r["joint_speed"] + [r["jaw_speed"]]
+        if type(frames) is not bool:
+            fail("frames must be a boolean.")
+        snapshots = []
         for _ in range(int(n)):
             if e["done"]:
                 break
@@ -862,7 +951,12 @@ class MujocoBackend:
             e["steps"] += 1
             self._record_step()
             self._refresh_tracker()
-        return {"step": e["steps"], "stamp": e["steps"] / CONTROL_HZ, "done": e["done"]}
+            if frames:
+                snapshots.append(self.frame())
+        result = {"step": e["steps"], "stamp": e["steps"] / CONTROL_HZ, "done": e["done"]}
+        if frames:
+            result["frames"] = snapshots
+        return result
 
     def capture(self, camera="overhead"):
         """One camera image: RGB (PNG), depth (float32 metres along the optical axis, NaN where
@@ -870,15 +964,12 @@ class MujocoBackend:
         not anonymised: the harness shuffles them) and calibration, in the harness world frame."""
         e = self._need()
         s = self.scene
-        if camera not in s.cameras:
-            fail(f"No camera '{camera}'. This rig has: {', '.join(s.cameras) or 'none'}.")
-        spec = (self.rig.get("peripherals") or {}).get("cameras") or {}
-        width, height = int(spec.get("width", 640)), int(spec.get("height", 480))
+        if camera not in self.capture_names:
+            fail(f"No camera '{camera}'. This rig has: {', '.join(self.capture_names) or 'none'}.")
+        width, height = s.width, s.height
         if s.renderer is None or (s.renderer.width, s.renderer.height) != (width, height):
             if s.renderer is not None:
                 s.renderer.close()
-            s.model.vis.global_.offwidth = max(s.model.vis.global_.offwidth, width)
-            s.model.vis.global_.offheight = max(s.model.vis.global_.offheight, height)
             s.renderer = mujoco.Renderer(s.model, height, width)
         r, cam = s.renderer, s.cameras[camera]
         r.disable_depth_rendering()
@@ -905,8 +996,7 @@ class MujocoBackend:
         K = [[f, 0.0, width / 2], [0.0, f, height / 2], [0.0, 0.0, 1.0]]
         rot_cam = s.data.cam_xmat[cam].reshape(3, 3)
         rot_opt = rot_cam @ np.diag([1.0, -1.0, -1.0])
-        c = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], dtype=float)  # MuJoCo -> harness world
-        rot_world = c @ rot_opt
+        rot_world = WORLD_FROM_MJ @ rot_opt
         origin = to_world(s.data.cam_xpos[cam])
         world_from_optical = [list(map(float, rot_world[i])) + [origin[i]] for i in range(3)] + [[0.0, 0.0, 0.0, 1.0]]
         return {
@@ -918,8 +1008,92 @@ class MujocoBackend:
             "segments": base64.b64encode(segments.tobytes()).decode("ascii"),
         }
 
+    def frame(self):
+        """One complete evaluator snapshot. Never run forward dynamics on the live integration data."""
+        e = self._need()
+        s = self.scene
+        m = s.model
+        if s.model_hash is None:
+            s.binary_model()
+        # mj_step has advanced qpos but its derived poses still belong to the last substep.
+        # Compute all transforms at the tick boundary, without disturbing contacts or warm starts.
+        if s.frame_data is None:
+            s.frame_data = mujoco.MjData(m)
+        d = s.frame_data
+        d.qpos[:] = s.data.qpos
+        mujoco.mj_fwdPosition(m, d)
+        links = [{"name": name, "position": to_world(d.xpos[i]), "quaternion": world_quaternion(d.xmat[i])}
+                 for name, i in s.link_ids.items()]
+        objects = [{"name": f"object_{i}", "position": to_world(d.xpos[body]),
+                    "quaternion": world_quaternion(d.xmat[body], local_y_up=True),
+                    "size": list(e["parts"][i]["size"]), "color": COLOURS[i % len(COLOURS)]}
+                   for i, body in enumerate(s.object_bodies)]
+        fixtures = []
+        for name, i in s.fixture_ids.items():
+            material = m.geom_matid[i]
+            color = m.mat_rgba[material] if material >= 0 else m.geom_rgba[i]
+            fixtures.append({
+                "name": name, "position": to_world(d.geom_xpos[i]),
+                "quaternion": world_quaternion(d.geom_xmat[i], local_y_up=True),
+                "size": (2 * m.geom_size[i, [0, 2, 1]]).tolist(),
+                "shape": "plane" if m.geom_type[i] == mujoco.mjtGeom.mjGEOM_PLANE else "box",
+                "color": "#" + "".join(f"{round(float(c) * 255):02x}" for c in color[:3]),
+            })
+        cameras = [{"name": name, "position": to_world(d.cam_xpos[i]), "quaternion": world_quaternion(d.cam_xmat[i]),
+                    "inspectorOnly": name not in self.capture_names,
+                    "fovy": float(m.cam_fovy[i]), "width": s.width, "height": s.height}
+                   for name, i in s.cameras.items()]
+        contacts = []
+        wrench = np.empty(6)
+        for i, contact in enumerate(s.data.contact):
+            if contact.efc_address < 0:
+                continue
+            mujoco.mj_contactForce(m, s.data, i, wrench)
+            a, b = (m.body(m.geom_bodyid[g]).name.removeprefix("robot/") for g in contact.geom)
+            # Rows of contact.frame are the normal and two tangent axes in MuJoCo's world.
+            # mj_contactForce reports the wrench exerted by geom 1 on geom 2 in that basis.
+            axes = contact.frame.reshape(3, 3)
+            contacts.append({"a": a, "b": b, "normalN": float(wrench[0]), "point": to_world(contact.pos),
+                             "normal": to_world(axes[0]), "forceN": to_world(axes.T @ wrench[:3])})
+        held = self._held_object()
+        return {
+            "version": 1, "backend": "mujoco", "robot": self.robot["id"], "modelHash": s.model_hash,
+            "step": e["steps"], "stamp": e["steps"] / CONTROL_HZ, "frame": "world", "up": "+Y",
+            "units": {"position": "m", "angle": "rad", "time": "s", "force": "N", "torque": "N·m",
+                      "gripper": "m" if self.robot["jaw_type"] == "parallel" else "rad"},
+            "task": e["config"].get("task", "transfer"), "goals": [list(g) for g in e["goals"]],
+            "q": self._q(), "gripper": self._width(), "tcp": to_world(d.site_xpos[s.tcp]),
+            "links": links, "objects": objects, "fixtures": fixtures, "cameras": cameras,
+            "mark": e["mark"], "target": list(e["target"]), "gripperOpen": self._is_open(),
+            "heldObject": f"object_{held}" if held >= 0 else None,
+            "contactStamp": e["steps"] / CONTROL_HZ - m.opt.timestep,
+            "contacts": contacts, "torques": s.data.qfrc_actuator[s.arm_dof].tolist(),
+            "ctrl": s.data.ctrl.tolist(), "velocity": s.data.qvel[s.arm_dof].tolist(),
+        }
+
+    def model(self):
+        """Trusted evaluator export of this exact scene, integration state and servo parameters."""
+        e = self._need()
+        s, r = self.scene, self.robot
+        spec = int(mujoco.mjtState.mjSTATE_INTEGRATION)
+        state = np.empty(mujoco.mj_stateSize(s.model, spec))
+        mujoco.mj_getState(s.model, s.data, state, spec)
+        binary = s.binary_model()
+        return {
+            "version": 1, "mujocoVersion": mujoco.__version__, "robot": r["id"], "modelHash": s.model_hash,
+            "mjb": base64.b64encode(binary).decode("ascii"), "state": state.tolist(), "stateSpec": spec,
+            "step": e["steps"], "substeps": SUBSTEPS, "controlHz": CONTROL_HZ,
+            "speedLimits": r["joint_speed"] + [r["jaw_speed"]], "setpoint": list(e["setpoint"]),
+            "target": list(e["target"]), "actuatorIds": s.arm_act + [s.jaw_act],
+            "qposIds": list(map(int, s.arm_qpos + s.jaw_qpos)), "jawCount": len(s.jaw_qpos),
+            "limits": [list(pair) for pair in s.limits] + [list(r["jaw_limit"])],
+            "linkBodyIds": dict(s.link_ids), "fixtureGeomIds": dict(s.fixture_ids), "frame": self.frame(),
+            "fingerBodyIds": list(s.finger_bodies), "openThreshold": self._open_threshold(),
+            "objectBodyIds": list(s.object_bodies), "tcpSiteId": s.tcp, "cameraIds": dict(s.cameras),
+        }
+
     def mirror(self):
-        fail("The MuJoCo backend has no browser studio to mirror.")
+        fail("MuJoCo uses stateFrames for browser display. Request frame instead of mirror.")
 
     def mark(self, label=None):
         e = self._need()

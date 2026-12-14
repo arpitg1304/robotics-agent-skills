@@ -7,14 +7,17 @@ give:
     vary:  {friction: [lo, hi], padFriction: [lo, hi], mass: [lo, hi]}
 
 `expand_scene` turns them into `spawnPositions`, `friction`, `padFriction` and `mass`, drawn from
-the episode seed, so the same seed always gives the same scene on any backend. The random
+the episode seed. Backend jitter is separate unless the task opts into matched scenes. The random
 generator is mulberry32, bit for bit as in JavaScript, so layouts match those the ARMATURE
 bridge generated before this moved here.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
+from copy import deepcopy
 from typing import Callable
 
 VARIABLE_PHYSICS = ("friction", "padFriction", "mass")
@@ -108,12 +111,20 @@ def place_parts(spawn: dict, robot: str, halves: list[float], targets: list[list
     raise SceneError(f"Could not place {len(halves)} parts for spawn '{spawn['kind']}'; widen the region.")
 
 
-def expand_scene(scene: dict, seed: int, robot: str, layout_of: Callable[[dict], dict]) -> dict:
+def expand_scene(scene: dict, seed: int, robot: str, layout_of: Callable[[dict], dict], *,
+                 tracker: dict | None = None) -> dict:
     """The scene with `spawn` and `vary` replaced by plain settings for this seed.
 
     `layout_of(scene)` resets the backend with a scene and returns its public layout (part sizes
-    and targets), which scattering needs; it is called only when the scene has `spawn`.
+    and targets). Matched tasks instead use a shared bench and the configured rig tracker.
     """
+    if "matched" in scene:
+        scene = dict(scene)
+        matched = scene.pop("matched")
+        if matched is True:
+            return _matched_scene(scene, seed, robot, tracker)
+        if matched is not False:
+            raise SceneError("Task scene.matched must be a boolean.")
     spawn, vary = scene.get("spawn"), scene.get("vary")
     config = {k: v for k, v in scene.items() if k not in ("spawn", "vary")}
     if not spawn and not vary:
@@ -130,4 +141,84 @@ def expand_scene(scene: dict, seed: int, robot: str, layout_of: Callable[[dict],
         halves = [part["grip_width_m"] / 2 for part in layout["parts"]]
         targets = [t["position"] for t in layout["targets"]]
         config["spawnPositions"] = place_parts(spawn, robot, halves, targets, random)
+    return config
+
+
+# Metres in the protocol frame. Use one geometry definition for both adapters
+# so a backend-specific layout query cannot influence the manifest.
+# robot -> (cube side, row x, target x, spacing)
+_BENCHES = {"panda": (0.04, 0.02, 0.23, 0.17), "so101": (0.04 * 0.65, 0.025, 0.065, 0.06)}
+
+
+def scene_digest(config: dict) -> str:
+    """Hash the resolved request without its own digest. This excludes post-settling state."""
+    header = {k: v for k, v in config["matched"].items() if k != "sha256"}
+    data = json.dumps({**config, "matched": header}, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def _matched_scene(scene, seed, robot, tracker):
+    allowed = {"task", "object", "objectCount", "maxSteps", "randomize", "spawn", "vary",
+               "spawnPositions", "goalPositions", "objectMasses", *VARIABLE_PHYSICS}
+    if unsupported := scene.keys() - allowed:
+        raise SceneError(f"Unsupported matched settings: {sorted(unsupported)}.")
+    task, count = scene.get("task", "transfer"), scene.get("objectCount", 3)
+    if robot not in _BENCHES or task not in ("stack", "transfer") or scene.get("object", "blocks") != "blocks":
+        raise SceneError("Matched scenes support Panda or SO-101 with stack or transfer blocks.")
+    if type(count) is not int or count < 1 or type(seed) is not int or abs(seed) > 2**53 - 1:
+        raise SceneError("Matched scenes require a positive objectCount and a safe integer seed.")
+    if "spawn" in scene and "spawnPositions" in scene:
+        raise SceneError("Choose spawn or spawnPositions, not both.")
+    side, origin, target, spacing = _BENCHES[robot]
+    height = side / 2 + 0.001
+    jitter = scene.get("randomize", False)
+    if type(jitter) is not bool:
+        raise SceneError("Matched randomize must be a boolean.")
+
+    def finite(v):
+        return type(v) in (int, float) and math.isfinite(v)
+
+    def vectors(key, default):
+        values = scene.get(key, default)
+        if not (isinstance(values, list) and len(values) == count and
+                all(isinstance(p, list) and len(p) == 3 and all(map(finite, p)) for p in values)):
+            raise SceneError(f"{key} needs {count} finite xyz vectors.")
+        return [p.copy() for p in values]
+
+    goals = vectors("goalPositions", [
+        [target, height + side * i, 0] if task == "stack" else [target, height, spacing * (i - 1)]
+        for i in range(count)
+    ])
+    # Resolve scatter and vary using the existing generator and a fixed draw order.
+    layout = {"parts": [{"grip_width_m": side}] * count, "targets": [{"position": g} for g in goals]}
+    vary = scene.get("vary") or {}
+    if not isinstance(vary, dict):
+        raise SceneError("Matched vary must be an object.")
+    config = expand_scene({**scene, "vary": dict(sorted(vary.items()))}, seed, robot, lambda _: layout)
+    config = {"task": task, "object": "blocks", "objectCount": count, "maxSteps": 1800,
+              "mass": 0.06, "friction": 0.8, "padFriction": 2.8, **config, "randomize": False}
+    if any(not finite(config[k]) or config[k] < 0 for k in VARIABLE_PHYSICS) or not config["mass"]:
+        raise SceneError("Matched friction must be nonnegative and mass positive.")
+    if type(config["maxSteps"]) is not int or config["maxSteps"] < 1:
+        raise SceneError("Matched maxSteps must be a positive integer.")
+    # Independent streams keep part masses unchanged when a layout is edited.
+    meta = {"version": 1, "robot": robot, "seed": seed, "tracker": deepcopy(tracker),
+            "trackerSeed": (seed * 7919 + 17) & MASK, "massSeed": (seed * 7919 + 3) & MASK,
+            "layoutSeed": seed & MASK, "variationSeed": (seed * 104729 + 7) & MASK}
+    random = mulberry32(meta["layoutSeed"])
+    if "spawnPositions" not in config:
+        config["spawnPositions"] = [
+            [origin + ((random() - 0.5) * 0.055 if jitter else 0), height,
+             spacing * (i - 1) + ((random() - 0.5) * 0.035 if jitter else 0)] for i in range(count)
+        ]
+    positions = vectors("spawnPositions", config["spawnPositions"])
+    config["spawnPositions"] = [[x, height, z] for x, _, z in positions]
+    config["goalPositions"] = goals
+    random = mulberry32(meta["massSeed"])
+    masses = config.get("objectMasses", [config["mass"] * (0.75 + 0.5 * random() if jitter else 1) for _ in goals])
+    if not (isinstance(masses, list) and len(masses) == count and all(finite(m) and m > 0 for m in masses)):
+        raise SceneError(f"objectMasses needs {count} positive masses in kg.")
+    config["objectMasses"] = masses.copy()
+    config["matched"] = meta
+    meta["sha256"] = scene_digest(config)
     return config

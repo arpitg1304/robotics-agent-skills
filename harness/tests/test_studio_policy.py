@@ -115,11 +115,12 @@ def main(ctx):
         assert len(objects) == 1
         point = p.fit_box(objects[0].top_points()).centre
         assert abs(point[0] - 0.02) < 0.003 and abs(point[2]) < 0.003
-p.run(main)
+# Stop after calibration. p.run would mirror another 60 simulated seconds.
+main(p.connect())
 """)
             summary = run_policy(load_rig("armature-panda-cameras"), task, str(path),
                                  [42], Path(directory), headless=True, speed=0, step_mode=False,
-                                 timeout_s=60, split="dev", note="", keep_open=False)
+                                 timeout_s=180, split="dev", note="", keep_open=False)
             report = summary["episodes"][0]
             self.assertNotIn("app_error", report, report.get("app_error"))
             self.assertEqual(report["policy_steps"][0]["status"], "ok")

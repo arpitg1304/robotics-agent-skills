@@ -13,6 +13,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "robot-env-protocol")]
 from rah import policy as p
 from rah.backend import Backend
 from rah.live.session import LiveSession
+from rah.observations import benchmark_profile, tracker_context, tracker_sample
 from rah.rig import EpisodeOver, Rig, load_rig
 
 
@@ -184,6 +185,17 @@ class Interpreter:
 class StudioSession(LiveSession):
     """Send measured frames to the companion only, never to the policy interpreter."""
 
+    profile = None
+
+    def call(self, op, args):
+        if self.profile:
+            if op not in {"context", "state", "read", "move_to", "gripper", "close_until_contact",
+                          "wait", "step_begin", "step_end"}:
+                raise ValueError("Primitive unavailable in benchmark mode.")
+            if op == "context":
+                return tracker_context(super().call(op, args))
+        return super().call(op, args)
+
     def start_trace(self, interpreter):
         self.interpreter = interpreter
         self.pending = [] if self.compact else [self.backend.request("studioFrame")]
@@ -199,12 +211,16 @@ class StudioSession(LiveSession):
             self.readings.clear()
 
     def op_read(self, device):
+        if self.profile and device not in self.profile.devices:
+            raise ValueError("Device unavailable in benchmark mode.")
         if device == "tracker":
             if self.tracker_reads >= self.read_budget:
                 self.read_limit_hit = True
                 raise ValueError("Tracker read budget exceeded.")
             self.tracker_reads += 1
         sample = super().op_read(device)
+        if self.profile:
+            return tracker_sample(device, sample)
         if self.compact:
             return sample
         if device == "tracker":
@@ -235,8 +251,10 @@ def run(request):
     if project["robotId"] != "panda":
         raise ValueError("Select a Panda pickPlace project for Studio policies.")
     manifest = load_rig(HERE / "rah/rigs/armature-panda-bench.json")
+    profile = benchmark_profile(request, manifest)
     task = {"name": "studio-placement", "instruction": "Place and release.", "scene": {"studioProject": project}}
     session = StudioSession(manifest, task, HERE, headless=True, speed=0, step_mode=False)
+    session.profile = profile
     session.compact = request.get("compact", False)
     session.tracker_reads = 0
     session.read_limit_hit = False
@@ -262,18 +280,32 @@ def run(request):
         interpreter = Interpreter(p.connect())
         session.start_trace(interpreter)
         error = None
+        failure = None
         try:
             interpreter.block(statements)
         except (EpisodeOver, SystemExit):
             pass
         except Exception as exc:
             error = f"Line {interpreter.line}: {str(exc)[:250]}"
+            # Only a failed policy requirement is safe to quote as a development
+            # diagnostic. Never forward arbitrary backend exceptions or state.
+            if profile and isinstance(exc, p.StepFailed) and session.episode["steps"]:
+                failed = session.episode["steps"][-1]
+                if failed["status"] == "failed":
+                    failure = {"step": failed["name"], "tick": failed["end"]["step"],
+                               "line": interpreter.line, "error": str(exc)[:250]}
         session.flush_trace()
         report = session.rig._finish()["report"]
         if session.compact:
-            return {"ok": report["success"] and not error, "ticks": report["steps"],
-                    "reads": session.tracker_reads, "goalErrorM": report["goal_error_m"],
-                    "outcome": "read-limit" if session.read_limit_hit else ("policy-error" if error else report["outcome"])}
+            result = {"ok": report["success"] and not error, "ticks": report["steps"],
+                      "reads": session.tracker_reads, "goalErrorM": report["goal_error_m"],
+                      "outcome": "read-limit" if session.read_limit_hit else ("policy-error" if error else report["outcome"])}
+            if profile:
+                studio = report["studio"]
+                result.update(stableTicks=studio["stable_ticks"], failure=failure, checksPassed=[
+                    bool(item["checks"]) and all(c["pass"] is True for c in item["checks"])
+                    for item in studio["results"]])
+            return result
         steps = [dict(name=s["name"], status=s["status"], tick=s["end"]["step"], start=s["begin"]["step"],
                       checks=s["checks"], error=s["error"])
                  for s in session.episode["steps"]]

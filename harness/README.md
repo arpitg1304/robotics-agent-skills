@@ -149,6 +149,10 @@ rah init my_policy --rig armature-panda-cameras --task transfer-blocks
 # then, in your agent: "Make my_policy/policy.py solve the task. Use the code-as-policy skill."
 ```
 
+## Score a policy on mixed-width sorting
+
+[Armature Bench](BENCH.md) runs a restricted Python policy on procedurally generated Panda workcells. Use `rah bench list` to discover tasks and `rah bench describe mixed-width-v1` to read the observation and scoring contract. Development runs return per-scene evidence. Operator verification uses fresh, reference-screened layouts and reports aggregate results.
+
 ## Author a Studio project
 
 `rah author` builds ARMATURE Studio v1 projects and tests their scripted stages with Cannon in

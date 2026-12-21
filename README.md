@@ -9,9 +9,15 @@
   <a href="#install-the-skills"><strong>Install skills</strong></a> &nbsp; · &nbsp;
   <a href="#robotics-knowledge-skills">Browse skills</a> &nbsp; · &nbsp;
   <a href="docs/assets/code-as-policy/policy-repair.mp4">Watch the repair · 50s</a> &nbsp; · &nbsp;
-  <a href="#watch-a-python-policy-in-armature">Watch a policy</a> &nbsp; · &nbsp;
+  <a href="#does-the-fix-still-work-when-the-blocks-move">See test results</a> &nbsp; · &nbsp;
   <a href="harness/README.md">Harness guide</a>
 </p>
+
+## Code as policy
+
+**The gripper stopped at 36 mm. The block was 32 mm wide.** The simulated Panda left a 4 mm gap and missed the grasp. Could a coding agent find the bug and fix the grasp?
+
+In [Armature](https://github.com/arpitg1304/armature), the robot’s policy is a Python program. It reads sensors, moves the arm and checks each action. The Robotics Agent Harness (RAH) records those checks so the agent can debug the program between trials. During a trial, the Python program runs on its own.
 
 <p align="center">
   <a href="docs/assets/code-as-policy/policy-repair.mp4">
@@ -22,9 +28,33 @@
   </a>
 </p>
 
-**The gripper closed to 36 mm. The block was 32 mm wide.** The Robotics Agent Harness (RAH) traced the missed grasp to a failed hold check in the Python policy. Between runs, Codex added a narrower retry, then raised the arm’s path to clear blocks it had already placed.
+### One fix exposed the next failure
 
-**0/4 → 3/4 → 4/4** on the same four public [Armature](https://github.com/arpitg1304/armature) development layouts. The 4× preview shows saved edits from a simulation with a noisy tracker and known block widths. [Reproduce all 12 trials without a model account](harness/BENCH.md#replay-a-real-policy-repair).
+The Panda had to sort blocks of different widths into matching color zones. Its starting policy failed on **all four layouts**. The first clue was a failed `Holding` check.
+
+1. **Fix the grasp.** Codex added a retry that closed the fingers a little further when the gripper came up empty. The Panda passed **3 of 4** layouts.
+2. **Clear the other blocks.** On the last layout, the arm disturbed a block it had already placed. Codex raised the transfer path. The Panda passed **4 of 4**.
+
+The 4× replay shows saved edits on the same four development layouts. The policy had a noisy tracker and knew the block widths. [Replay all 12 trials without a model account](harness/BENCH.md#replay-a-real-policy-repair).
+
+### Does the fix still work when the blocks move?
+
+In a separate three-block experiment, we kept the starting positions fixed during development. This time the agent used each block’s width to decide how far to close the fingers on a retry.
+
+We froze the code. Then the evaluator shifted each block **55–90 mm** sideways, varied its depth by up to 15 mm and kept the targets in place. The agent knew the ranges in advance. It never saw the test positions before the code was frozen.
+
+| Armature simulation | Original policy | With grasp retry |
+| --- | ---: | ---: |
+| Four trials on one development layout | 0/4 | **4/4** |
+| Twenty unseen layouts | 0/20 | **18/20** |
+
+In both remaining failures, the robot disturbed a block.
+
+*Experiment note — The automated repair command was blocked, so the coding agent edited the policy directly using the development failures. The evaluator scored both versions independently.*
+
+[Run the shifted-block experiment](harness/BENCH.md#repair-on-one-layout-and-test-shifted-pickups) · [Explore code as policy](docs/code-as-policy.md)
+
+![The agent probes the rig, writes a Python policy, runs trials and inspects failures before verifying frozen code on new layouts. The policy reads device data while a separate evaluator checks simulator state.](docs/assets/harness-loop.svg)
 
 ## Install the skills
 
@@ -81,13 +111,7 @@ We gave Claude Opus 4.6 the [same task](evals/PROMPT.md) twice. It had to build 
 
 This was one self-assessed comparison. Neither package was built against ROS 2, and both had build defects. [Read the prompt, results and limitations](evals/EVAL_REPORT.md).
 
-## Test and repair a robot policy
-
-The agent writes Python. The policy controls the robot during each trial. RAH records what the policy saw, checks the outcome against simulator state and shows the agent where the run failed. The agent can then edit the code and rerun the same layouts.
-
-![The agent probes the rig, writes a Python policy, runs trials and inspects failures before verifying frozen code on new layouts. The policy reads device data while a separate evaluator checks simulator state.](docs/assets/harness-loop.svg)
-
-### Watch a Python policy in Armature
+## Watch a Python policy in Armature
 
 [![Armature replay showing the Panda moving blocks alongside camera frames, named steps and checks](docs/assets/code-as-policy/live-page.gif)](https://arpitg1304.github.io/robotics-agent-skills/replays/panda-transfer-blocks/)
 

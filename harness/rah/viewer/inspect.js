@@ -28,6 +28,15 @@
       " · " +
       data.outcome,
   );
+  const quality = document.getElementById("displayQuality");
+  if (quality) {
+    quality.setAttribute("aria-label", "Rendering quality");
+    el("Task").after(quality);
+    if (quality.querySelector('option[value="photoreal"]')) {
+      quality.value = "photoreal";
+      quality.dispatchEvent(new Event("change"));
+    }
+  }
   api.show(frames[tick], true);
   for (const camera of frames[0].cameras) {
     const figure = document.createElement("figure"),

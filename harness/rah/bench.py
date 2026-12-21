@@ -20,7 +20,7 @@ from robot_env_protocol.adapters import ADAPTERS_DIR
 
 from .backend import BackendError, PACKAGE_DIR, resolve_armature_home
 
-TASKS = ("mixed-width-v1",)
+TASKS = ("mixed-width-v1", "shifted-blocks-v1")
 _BUDGETS = {"ticks": 3600, "readBudget": 8, "timeoutSeconds": 30, "resets": 0}
 
 
@@ -154,11 +154,14 @@ def _passes(result, errors, ticks):
             and isinstance(goals, list) and len(goals) == len(errors) and all(g is True for g in goals))
 
 
-def _trial(home, project, source):
+def _trial(home, project, source, recordings=None):
     request = {"mode": "tracker", "project": project, "source": source,
                "compact": True, "readBudget": _BUDGETS["readBudget"]}
     try:
-        result = _invoke([sys.executable, "-I", str(PACKAGE_DIR / "studio_policy.py")], home, _json(request))
+        command = [sys.executable, "-I", str(PACKAGE_DIR / "studio_policy.py")]
+        if recordings is not None:
+            command.append("--record")
+        result = _invoke(command, home, _json(request))
     except subprocess.TimeoutExpired:
         return {"ok": False, "outcome": "timeout", "ticks": None, "reads": None, "goalErrorM": []}
     # Only a measured placement-v1 verdict from the worker can earn a pass.
@@ -178,6 +181,8 @@ def _trial(home, project, source):
     failure = result.get("failure")
     if not ok and isinstance(failure, dict):
         row["failure"] = {key: failure.get(key) for key in ("step", "tick", "line", "error")}
+    if recordings is not None and "frames" in result:
+        recordings[project["seed"]] = {"project": project, "frames": result["frames"]}
     return row
 
 
@@ -202,7 +207,7 @@ def _screen(home, task, reference, count, public, audit):
 
 
 def evaluate(task, policy, *, verify=False, episodes=None, mode="tracker", armature=None,
-             reference=None, audit_dir=None):
+             reference=None, audit_dir=None, recordings=None):
     """Score one frozen restricted program. Verification returns aggregate counts only."""
     if os.name != "posix" or mode != "tracker":
         raise BenchError("This version supports tracker trials on macOS and Linux.")
@@ -213,6 +218,8 @@ def evaluate(task, policy, *, verify=False, episodes=None, mode="tracker", armat
     cap = 32 if verify else len(public)
     if type(total) is not int or not 1 <= total <= cap:
         raise BenchError(f"Choose 1 to {cap} episodes.")
+    if verify and recordings is not None:
+        raise BenchError("Recording is only available on public scenes.")
     if verify and (not reference or not audit_dir):
         raise BenchError("Verification requires a trusted reference and a new private audit directory.")
     if not verify and (reference is not None or audit_dir is not None):
@@ -238,7 +245,7 @@ def evaluate(task, policy, *, verify=False, episodes=None, mode="tracker", armat
     else:
         projects = [_generate(home, task, seed) for seed in public[:total]]
 
-    rows = [{"seed": project["seed"], "projectHash": _digest(_json(project)), **_trial(home, project, source)}
+    rows = [{"seed": project["seed"], "projectHash": _digest(_json(project)), **_trial(home, project, source, recordings)}
             for project in projects]
     if runtime != _provenance(home) or spec != describe(task, home):
         raise BenchError("Runtime or benchmark changed during evaluation. No score issued.")

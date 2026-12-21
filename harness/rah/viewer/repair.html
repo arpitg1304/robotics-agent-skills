@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Can Codex fix the grasp? · Armature</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --lime: #c3f276;
+      --dim: #acc0c9;
+      --ink: #0b1217;
+      --line: #2d3b44;
+      --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    body {
+      margin: 0;
+      background: var(--ink);
+      color: #f2f6f8;
+      font: 15px system-ui;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      height: 100dvh;
+      min-height: 510px;
+    }
+    header,
+    footer,
+    #transport,
+    #scores,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    header,
+    footer {
+      padding: 16px clamp(14px, 2.4vw, 40px);
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+    }
+    strong {
+      letter-spacing: 4px;
+    }
+    b {
+      color: var(--lime);
+    }
+    header span,
+    a {
+      color: var(--dim);
+    }
+    a {
+      margin-left: auto;
+      text-decoration: none;
+      font-weight: 550;
+    }
+    button,
+    select {
+      color: inherit;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid #374a56;
+      background: #16232c;
+      border-radius: 8px;
+      padding: 10px 13px;
+    }
+    button:disabled,
+    select:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    button:enabled:hover,
+    select:hover {
+      border-color: var(--lime);
+    }
+    a:hover {
+      color: white;
+    }
+    main {
+      min-height: 0;
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      background: #101c25;
+    }
+    canvas,
+    #shade {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+    }
+    canvas {
+      opacity: 0;
+    }
+    canvas.active {
+      opacity: 1;
+    }
+    #shade {
+      background: linear-gradient(
+        180deg,
+        #05101899,
+        transparent 20%,
+        transparent 46%,
+        #030a0fd9 90%,
+        #050e14f5
+      );
+      pointer-events: none;
+    }
+    #hud {
+      position: absolute;
+      inset: clamp(16px, 2.4vw, 40px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+    #info,
+    .tag,
+    #eyebrow,
+    #time,
+    #scores span {
+      font: 600 12px var(--mono);
+      letter-spacing: 0.6px;
+    }
+    #info,
+    .tag {
+      background: #0b151eee;
+      border: 1px solid #ffffff24;
+      padding: 9px 12px;
+      border-radius: 7px;
+    }
+    #info {
+      margin-left: auto;
+      color: #e1eaf0;
+    }
+    .tag {
+      color: var(--lime);
+    }
+    #copy {
+      max-width: 740px;
+      text-shadow: 0 2px 12px #000b;
+    }
+    #eyebrow {
+      color: var(--lime);
+      letter-spacing: 1.6px;
+    }
+    h1 {
+      font-size: clamp(30px, 3.4vw, 60px);
+      letter-spacing: -0.045em;
+      line-height: 1.04;
+      margin: 10px 0 12px;
+    }
+    p {
+      font-size: clamp(16px, 1.36vw, 22px);
+      line-height: 1.4;
+      max-width: 60ch;
+      margin: 0;
+      color: #e0e8ed;
+      text-wrap: pretty;
+    }
+    #card {
+      position: absolute;
+      right: 3%;
+      top: 19%;
+      background: #0b141bf5;
+      padding: 20px 24px;
+      border: 1px solid #68818e77;
+      box-shadow: 0 14px 50px #040b1170;
+      border-radius: 13px;
+      max-width: 94%;
+    }
+    #card small {
+      font: 600 12px var(--mono);
+      color: var(--dim);
+      letter-spacing: 1px;
+    }
+    pre {
+      font: clamp(13px, 1.1vw, 18px)/1.7 var(--mono);
+      margin: 12px 0 0;
+      color: var(--lime);
+      white-space: pre-wrap;
+    }
+    #scores {
+      gap: 12px;
+      margin-top: 18px;
+    }
+    #scores div {
+      border-left: 2px solid #687883;
+      padding: 2px 16px 2px 12px;
+      display: grid;
+      gap: 4px;
+    }
+    #scores div.current {
+      border-color: var(--lime);
+    }
+    #scores span {
+      color: #bccad0;
+      letter-spacing: 0.3px;
+    }
+    #scores strong {
+      font-size: 24px;
+      letter-spacing: -0.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    #scores:empty,
+    [hidden] {
+      display: none !important;
+    }
+    main[data-kind="fail"] :is(#eyebrow, .tag, pre) {
+      color: #ffb28d;
+    }
+    main[data-kind="edit"] #shade {
+      background:
+        linear-gradient(105deg, #020c14d6, #08121b77),
+        linear-gradient(transparent, #060f17b3);
+    }
+    main[data-kind="summary"] #shade {
+      background: linear-gradient(90deg, #040c13f5, #040c137a 63%, #040c1333);
+    }
+    main[data-kind="summary"] #copy {
+      margin: auto 0;
+    }
+    main[data-kind="summary"] #scores strong {
+      font-size: clamp(30px, 4vw, 56px);
+    }
+    footer {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+      border-top: 1px solid var(--line);
+    }
+    #transport {
+      gap: 12px;
+    }
+    #play {
+      background: var(--lime);
+      color: #12210d;
+      min-width: 90px;
+      border-color: transparent;
+    }
+    #seek {
+      accent-color: var(--lime);
+      flex: 1;
+      min-width: 50px;
+      cursor: pointer;
+    }
+    #time {
+      font-weight: 500;
+      color: #d5e1e9;
+    }
+    #chapters {
+      display: flex;
+      gap: 6px;
+    }
+    #chapters button {
+      flex: 1;
+      border: 0;
+      border-radius: 0;
+      border-top: 3px solid var(--line);
+      color: var(--dim);
+      background: none;
+      text-align: left;
+      padding: 8px 0 0;
+      font-size: 13px;
+    }
+    #chapters button[aria-current="true"] {
+      color: var(--lime);
+      border-color: var(--lime);
+    }
+    #chapters button:hover {
+      color: white;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .enter {
+        animation: enter 0.32s ease-out;
+      }
+      @keyframes enter {
+        from {
+          opacity: 0;
+          transform: translateY(7px);
+        }
+      }
+    }
+    @media (max-width: 760px), (max-height: 680px) {
+      header,
+      footer {
+        padding: 10px 12px;
+        gap: 8px;
+      }
+      header {
+        font-size: 13px;
+      }
+      header span {
+        display: none;
+      }
+      #hud {
+        inset: 14px;
+      }
+      .row {
+        gap: 4px;
+      }
+      .tag,
+      #info {
+        font-size: 10px;
+        padding: 6px;
+        letter-spacing: 0;
+      }
+      #card {
+        padding: 12px 14px;
+        top: 13%;
+        right: 14px;
+        max-width: calc(100% - 28px);
+      }
+      #card small,
+      #eyebrow {
+        font-size: 10px;
+      }
+      pre {
+        font-size: 12px;
+        line-height: 1.35;
+        margin-top: 6px;
+      }
+      h1 {
+        font-size: clamp(24px, 6vw, 32px);
+        margin: 7px 0;
+      }
+      p {
+        font-size: 15px;
+      }
+      #scores {
+        margin-top: 12px;
+        gap: 6px;
+      }
+      #scores div {
+        padding: 0 7px;
+      }
+      #scores span {
+        font-size: 11px;
+      }
+      #scores strong {
+        font-size: 19px;
+      }
+      #transport {
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+      #transport > * {
+        font-size: 12px;
+      }
+      #transport button,
+      #transport select {
+        padding: 8px;
+      }
+      #play {
+        min-width: 62px;
+      }
+      #chapters button {
+        font-size: 11px;
+        text-align: center;
+      }
+    }
+    @media (max-width: 560px) {
+      #seek {
+        order: -2;
+        flex-basis: 60%;
+      }
+      #time {
+        order: -1;
+      }
+      #play {
+        margin-right: auto;
+      }
+      #quality {
+        max-width: 110px;
+      }
+    }
+    @media (max-height: 600px) {
+      #card {
+        top: 16%;
+        padding: 8px;
+      }
+      #card small,
+      #scores:not(main[data-kind="summary"] #scores) {
+        display: none;
+      }
+      #copy {
+        max-width: 95%;
+      }
+      #chapters {
+        display: none;
+      }
+    }
+  </style>
+  <header>
+    <strong>ARMATURE <b>/</b></strong
+    ><span>Policy repair · Recorded Codex edits</span
+    ><a href="trials" target="_blank" rel="noopener">Inspect trials ↗</a>
+  </header>
+  <main id="stage">
+    <canvas id="two" aria-label="Two-block workcell"></canvas>
+    <canvas id="three" aria-label="Three-block workcell"></canvas>
+    <div id="shade"></div>
+    <div id="hud">
+      <div class="row">
+        <span class="tag" id="tag">ARMATURE REPLAY</span
+        ><span id="info">12 public trials</span>
+      </div>
+      <div id="copy">
+        <div id="eyebrow">MIXED-WIDTH SORTING</div>
+        <h1 id="title">Loading the workcell…</h1>
+        <p id="caption">Preparing the recorded trials and Python edits.</p>
+        <div id="scores"></div>
+      </div>
+    </div>
+    <div id="card" hidden>
+      <small id="cardTitle"></small>
+      <pre id="code"></pre>
+    </div>
+  </main>
+  <footer>
+    <div id="chapters" role="group" aria-label="Jump to chapter"></div>
+    <div id="transport">
+      <button id="play" disabled>Play</button>
+      <input
+        id="seek"
+        type="range"
+        min="0"
+        step=".01"
+        value="0"
+        aria-label="Replay time"
+        disabled
+      />
+      <output id="time">0:00</output>
+      <select id="speed" aria-label="Playback speed">
+        <option value=".5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="1.5">1.5×</option>
+        <option value="2">2×</option>
+      </select>
+      <select id="quality" aria-label="Display quality" disabled>
+        <option value="photoreal">Photoreal</option>
+        <option value="studio">Studio</option>
+        <option value="performance">Performance</option>
+      </select>
+    </div>
+  </footer>
+  <iframe id="engine" hidden title="Armature renderer"></iframe>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const clock = (t) =>
+      Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+    const mm = (v) => Number((v * 1000).toFixed(1)) + " mm";
+    async function get(route) {
+      const res = await fetch(route);
+      if (!res.ok) throw Error("Missing replay data");
+      return res.json();
+    }
+    function buildStory(history, starter, retry, miss, final) {
+      // These are cuts between recorded trials. Every rendered pose comes from a frame.
+      if (
+        starter.row.projectHash !== retry.row.projectHash ||
+        miss.row.projectHash !== final.row.projectHash ||
+        starter.row.failure?.step !== "Grasp" ||
+        !retry.row.ok ||
+        miss.row.outcome !== "disturbed" ||
+        !final.row.ok
+      )
+        throw Error("Unexpected demo results. Run the demo check again.");
+      const failure = starter.row.failure,
+        tick = failure.tick;
+      const jaw = mm(starter.frames[tick].q[7]);
+      const width = mm(
+        starter.project.entities.find(
+          (e) => e.id === starter.project.task.blocks[0].object,
+        ).dimensions[0],
+      );
+      const firstHold = retry.frames.findIndex(
+        (f, i) => i >= tick && f.holding,
+      );
+      const cmd = mm(retry.frames[tick + 1].command[7]);
+      const worst = (clip) => mm(Math.max(...clip.row.goalErrorM));
+      const excerpt = (clip, regex) =>
+        clip.source
+          .split("\n")
+          .find((l) => regex.test(l))
+          .trim();
+      const shots = [];
+      let elapsed = 0;
+      function shot(
+        duration,
+        clip,
+        from,
+        to,
+        view,
+        kind,
+        title,
+        caption,
+        extra = {},
+      ) {
+        shots.push({
+          start: elapsed,
+          duration,
+          clip,
+          from,
+          to,
+          view,
+          kind,
+          title,
+          caption,
+          ...extra,
+        });
+        elapsed += duration;
+      }
+      shot(
+        3,
+        starter,
+        0,
+        66,
+        "wide",
+        "run",
+        "Can the Panda sort both blocks?",
+        "The starter policy locates each block with a tracker and closes the gripper until it detects contact.",
+        { chapter: "Baseline" },
+      );
+      shot(
+        2,
+        starter,
+        67,
+        tick,
+        "tool",
+        "run",
+        "Contact. But is it holding?",
+        "The policy checks for a secure grasp before it lifts.",
+      );
+      shot(
+        4,
+        starter,
+        tick,
+        tick,
+        "tool",
+        "fail",
+        "The jaws stopped too soon.",
+        `The opening was ${jaw} around a ${width} block. The hold check failed and the run ended.`,
+        {
+          card: [
+            "FAILED CHECK · LINE " + failure.line + " · TICK " + tick,
+            starter.source.split("\n")[failure.line - 1].trim() +
+              "\nHolding = false",
+          ],
+          score: 1,
+        },
+      );
+      shot(
+        5,
+        starter,
+        tick,
+        tick,
+        "tool",
+        "edit",
+        "Codex added a retry.",
+        `Between runs, Codex edited the Python policy. If the hold fails, it tries a narrower opening based on the block width. Here it commands ${cmd}.`,
+        {
+          chapter: "Edit 1",
+          card: [
+            "SAVED CODEX EDIT 01 · PYTHON",
+            excerpt(retry, /if state\["holding"\]/) +
+              "\n    " +
+              excerpt(retry, /opening = part/) +
+              "\n    …\n    " +
+              excerpt(retry, /state = p.gripper/),
+          ],
+        },
+      );
+      shot(
+        3,
+        retry,
+        tick - 18,
+        firstHold + 50,
+        "tool",
+        "run",
+        "Same block. This time it lifts.",
+        `The harness restarted the trial. The new policy secured the block at tick ${firstHold}.`,
+        { chapter: "Rerun" },
+      );
+      shot(
+        7,
+        retry,
+        firstHold + 51,
+        retry.frames.length - 1,
+        "wide",
+        "run",
+        "Both blocks reach their targets.",
+        "The retry works on this layout. The harness also checks three other layouts with different block sizes.",
+      );
+      shot(
+        3,
+        miss,
+        540,
+        830,
+        "tool",
+        "run",
+        "One layout still fails.",
+        "On seed 43, the gripper transfers a small blue block after placing the larger red one.",
+        { chapter: "Placement", score: 2 },
+      );
+      shot(
+        4,
+        miss,
+        miss.frames.length - 1,
+        miss.frames.length - 1,
+        "top",
+        "fail",
+        "Just outside tolerance.",
+        `The evaluator flagged a disturbance. The worst final placement error was ${worst(miss)}, just over the 18 mm limit.`,
+        {
+          card: [
+            "SEED 43 · FINAL PLACEMENT",
+            "Measured    " + worst(miss) + "\nAllowed     18 mm",
+          ],
+          score: 2,
+        },
+      );
+      shot(
+        5,
+        miss,
+        miss.frames.length - 1,
+        miss.frames.length - 1,
+        "top",
+        "edit",
+        "Codex raised the transfer path.",
+        "After the first rerun, Codex added clearance based on the tallest block already placed.",
+        {
+          chapter: "Edit 2",
+          card: [
+            "SAVED CODEX EDIT 02 · PYTHON",
+            excerpt(final, /travel = high/) +
+              "\n…\n" +
+              excerpt(final, /move_to\(\[tx, travel/),
+          ],
+        },
+      );
+      shot(
+        4,
+        final,
+        500,
+        810,
+        "tool",
+        "run",
+        "A higher pass over the bench.",
+        "The harness reran the same three-block layout with the revised Python policy.",
+        { chapter: "Final run" },
+      );
+      shot(
+        5,
+        final,
+        811,
+        final.frames.length - 1,
+        "wide",
+        "run",
+        "One last placement.",
+        "The evaluator checks that all three blocks are released, within tolerance and settled.",
+      );
+      shot(
+        5,
+        final,
+        final.frames.length - 1,
+        final.frames.length - 1,
+        "wide",
+        "summary",
+        "All four layouts passed.",
+        `Worst error on seed 43 fell from ${worst(miss)} to ${worst(final)}. These are public development trials with a noisy tracker and known block widths.`,
+        { chapter: "Results", score: 3 },
+      );
+      return { shots, duration: elapsed };
+    }
+    async function start() {
+      const [history, starter, retry, miss, final] = await Promise.all(
+        ["history", "clip/1/42", "clip/2/42", "clip/2/43", "clip/3/43"].map(
+          get,
+        ),
+      );
+      const { shots, duration } = buildStory(
+        history,
+        starter,
+        retry,
+        miss,
+        final,
+      );
+      const create = $("engine").contentWindow.armature.createPolicyView;
+      const views = new Map();
+      const chapters = shots.filter((s) => s.chapter);
+      const quality = $("quality");
+      let time = 0,
+        playing = false,
+        previous,
+        lastTick,
+        lastTime = 0;
+      function viewFor(clip) {
+        const seed = clip.row.seed;
+        if (!views.has(seed)) {
+          const canvas = $(seed === 42 ? "two" : "three");
+          const view = create(canvas, clip.project, { quality: quality.value });
+          quality.value = view.quality;
+          views.set(seed, { view, canvas });
+        }
+        return views.get(seed);
+      }
+      function paint(force = false) {
+        const shot =
+          shots.find((s) => time < s.start + s.duration) || shots.at(-1);
+        const { clip, from, to } = shot;
+        const tick = Math.round(
+          from + ((to - from) * (time - shot.start)) / shot.duration,
+        );
+        const { view, canvas } = viewFor(clip);
+        if (previous !== shot) {
+          for (const other of views.values())
+            other.canvas.classList.toggle("active", other.canvas === canvas);
+          $("stage").dataset.kind = shot.kind;
+          $("title").textContent = shot.title;
+          $("caption").textContent = shot.caption;
+          $("tag").textContent =
+            shot.kind === "edit"
+              ? "BETWEEN RUNS · CODEX"
+              : shot.kind === "summary"
+                ? "RESULTS · SIMULATION"
+                : "SEED " +
+                  clip.row.seed +
+                  "  /  " +
+                  (clip === starter
+                    ? "BASELINE"
+                    : clip === final
+                      ? "REVISION 2"
+                      : "REVISION 1");
+          $("eyebrow").textContent = {
+            edit: "POLICY CHANGE",
+            fail: "TRIAL FAILED",
+            summary: "12 TRIALS  /  2 CODEX EDITS",
+            run: "ARMATURE  /  TRIAL REPLAY",
+          }[shot.kind];
+          $("card").hidden = !shot.card;
+          if (shot.card) {
+            $("cardTitle").textContent = shot.card[0];
+            $("code").textContent = shot.card[1];
+          }
+          $("scores").replaceChildren();
+          for (const [i, r] of history.revisions
+            .slice(0, shot.score || 0)
+            .entries()) {
+            const block = document.createElement("div");
+            const label = document.createElement("span"),
+              score = document.createElement("strong");
+            label.textContent = ["Baseline", "Retry", "Clearance"][i];
+            score.textContent = r.passed + "/" + r.total;
+            block.classList.toggle("current", i + 1 === shot.score);
+            block.append(label, score);
+            $("scores").append(block);
+          }
+          for (const id of ["copy", "card"]) {
+            const node = $(id);
+            node.classList.remove("enter");
+            void node.offsetWidth;
+            node.classList.add("enter");
+          }
+          chapters.forEach((s, i) =>
+            $("chapters").children[i].setAttribute(
+              "aria-current",
+              time >= s.start && time < (chapters[i + 1]?.start ?? Infinity),
+            ),
+          );
+        }
+        if (force || previous !== shot || lastTick !== tick) {
+          view.draw(clip.frames, tick, shot.view);
+          const f = clip.frames[tick];
+          $("info").textContent =
+            shot.kind === "edit"
+              ? "Run stopped"
+              : shot.kind === "summary"
+                ? "Development only"
+                : shot.kind === "fail"
+                  ? "Tick " +
+                    tick +
+                    " · " +
+                    (clip === starter ? "No hold" : "Disturbed")
+                  : (f.step || "Start") +
+                    " · " +
+                    (f.holding ? "Holding" : "Jaw " + mm(f.q[7]));
+        }
+        previous = shot;
+        lastTick = tick;
+        $("seek").value = time;
+        $("time").textContent = clock(time) + " / " + clock(duration);
+      }
+      function play(on) {
+        playing = on;
+        $("play").textContent = on
+          ? "Pause"
+          : time >= duration
+            ? "Replay"
+            : "Play";
+        lastTime = performance.now();
+      }
+      function loop(now) {
+        if (playing && !document.hidden) {
+          time = Math.min(
+            duration,
+            time +
+              Math.min(0.15, Math.max(0, now - lastTime) / 1000) *
+                Number($("speed").value),
+          );
+          paint();
+          if (time >= duration) play(false);
+        }
+        lastTime = now;
+        requestAnimationFrame(loop);
+      }
+      function seek(t) {
+        time = t;
+        paint();
+        play(playing && time < duration);
+      }
+      for (const shot of chapters) {
+        const button = document.createElement("button");
+        button.textContent = shot.chapter;
+        button.onclick = () => seek(shot.start);
+        $("chapters").append(button);
+      }
+      $("seek").max = duration;
+      $("seek").oninput = () => seek(Number($("seek").value));
+      $("play").onclick = () => {
+        if (time >= duration) seek(0);
+        play(!playing);
+      };
+      document.addEventListener("keydown", (e) => {
+        if (e.code === "Space" && !e.repeat && e.target === document.body) {
+          e.preventDefault();
+          $("play").click();
+        }
+      });
+      quality.onchange = () => {
+        for (const { view } of views.values())
+          quality.value = view.setQuality(quality.value);
+        paint(true);
+      };
+      new ResizeObserver(() => paint(true)).observe($("stage"));
+      paint();
+      $("play").disabled = $("seek").disabled = quality.disabled = false;
+      play(!matchMedia("(prefers-reduced-motion: reduce)").matches);
+      requestAnimationFrame(loop);
+    }
+    $("engine").onload = () =>
+      start().catch((error) => {
+        $("title").textContent = "Replay unavailable";
+        $("caption").textContent =
+          "Check WebGL and your local Armature build, then reload. You can still inspect the trial records.";
+        console.error(error);
+      });
+    $("engine").src = "studio";
+  </script>
+</html>

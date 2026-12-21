@@ -2,65 +2,46 @@
 
 # 🤖 Robotics Agent Skills
 
-**A coding agent writes the robot program, runs it in simulation, and shows you every step.**<br>
-Use the Robotics Agent Harness (RAH) with Armature or MuJoCo, or install any of 28 robotics skills.
+**Teach a coding agent to write, test and repair robot programs.**<br>
+Run Python policies in Armature or MuJoCo with the Robotics Agent Harness (RAH).<br>
+Explore 28 skills for robot programming, ROS, perception and deployment.
 
 [![validate](https://github.com/arpitg1304/robotics-agent-skills/actions/workflows/validate.yml/badge.svg)](https://github.com/arpitg1304/robotics-agent-skills/actions/workflows/validate.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 ![Skills](https://img.shields.io/badge/skills-28-green)
-![ROS](https://img.shields.io/badge/ROS1%20%2B%20ROS2-supported-orange)
-![Simulators](https://img.shields.io/badge/sim-MuJoCo%20%2B%20ARMATURE-blueviolet)
-![Agent Format](https://img.shields.io/badge/format-SKILL.md-purple)
 [![Install with AIPM](https://www.aipm-registry.com/install-with-aipm.svg)](https://www.aipm-registry.com/skills/arpitg1304/ros2/1.0.0?utm_source=github&utm_medium=readme&utm_campaign=package_badge)
 
-[Watch a replay](https://arpitg1304.github.io/robotics-agent-skills/replays/panda-transfer-blocks/) · [Try it](#try-it) · [Code as policy](#-code-as-policy) · [Knowledge skills](#-robotics-knowledge-skills) · [Protocol](robot-env-protocol/README.md) · [Contributing](CONTRIBUTING.md)
+[**Watch the repair · 50s**](docs/assets/code-as-policy/policy-repair.mp4) · [Reproduce it](harness/BENCH.md#replay-a-real-policy-repair) · [Install skills](#-install-the-skills) · [Harness guide](harness/README.md)
 
 </div>
 
 <p align="center">
-  <img src="docs/assets/code-as-policy/live-page.gif" width="880" alt="The rah live page: a simulated Franka Panda moves three blocks to their targets while the step list on the right advances through locate, approach, grasp, lift, carry, lower, release and verify, each with its checks and camera keyframes.">
+  <a href="docs/assets/code-as-policy/policy-repair.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/code-as-policy/policy-repair.jpg">
+      <img width="848" src="docs/assets/code-as-policy/policy-repair.gif" alt="A Panda misses a block, Codex edits the Python grasp and transfer steps between runs, and the policy passes all four development layouts.">
+    </picture>
+  </a>
 </p>
 
-> In one recorded run, a fresh Claude Code agent got a simulated Franka Panda stacking three
-> blocks in 3 harness runs (about 4 minutes), scored 9/10 on held-out scenes, and wrote down its
-> one failure before it ran them. [The run, with its notes and clips →](evals/code-as-policy-stack-blocks/)
-> Another agent, working only from cameras, wrote
-> [`camera_stack`](harness/examples/camera_stack/policy.py) in three runs: 10/10 held-out.
-> These are single runs that show the loop working, not measurements of what the skills add.
+The gripper stopped at **36 mm** around a **32 mm** block. At tick 114 the Python policy checked for a hold, found none and stopped before lifting. RAH recorded the failed line. Between runs, Codex added a narrower retry, then raised the transfer path to clear blocks already placed.
+
+**0/4 → 3/4 → 4/4** on the same four public Armature layouts. The preview runs at 4×. The [full recording](docs/assets/code-as-policy/policy-repair.mp4) shows both edits and the remaining failure after the first one. This example uses a noisy tracker and known block widths. [Held-out results for other tasks](#results-so-far) are separate.
 
 ### Start here
 
-| You want to… | Go to |
+| Goal | Start with |
 | --- | --- |
-| See an agent-written robot program run, without installing anything | ▶️ [Replay pages](https://arpitg1304.github.io/robotics-agent-skills/replays/panda-transfer-blocks/), opened in the browser |
-| Have your agent program a simulated robot arm | [Try it](#try-it): MuJoCo with a camera policy, no browser needed |
-| Build a workcell and test a scripted task without a browser | [Run an Armature workcell](#run-an-armature-workcell) |
-| Make your agent write better ROS 2, perception or LeRobot code | [Robotics knowledge skills](#-robotics-knowledge-skills) |
-| Connect a simulator or a robot to agent harnesses | [robot-env-protocol](robot-env-protocol/README.md) |
-
-### What is here
-
-- **[Code as policy](#-code-as-policy)** *(experimental)*. Ten skills teach the method: an agent
-  writes a robot's behaviour as a Python program of named, checked steps, runs it in simulation,
-  and repairs it from what each step recorded. **`rah`** (Robotics Agent Harness) runs those
-  programs on [MuJoCo](https://mujoco.org) or on
-  [ARMATURE](https://github.com/arpitg1304/armature), a browser-native robot simulator. It scores
-  every run against ground truth the program never sees, and shows every step.
-- **[Robotics knowledge skills](#-robotics-knowledge-skills)** *(stable)*. 18 `SKILL.md` files
-  for ROS 1 and ROS 2, perception, testing, deployment, security, robot learning and simulation.
-  They make the code an agent writes have correct QoS, lifecycle handling, tests and safe shutdown.
-- **[robot-env-protocol](robot-env-protocol/README.md)** *(experimental)*. The small protocol
-  `rah` uses to talk to simulators, kept in its own package so any simulator or robot can connect
-  to any harness. It includes a conformance suite.
-
-The skills install as Claude Code plugins, or into any agent that reads `SKILL.md` files.
+| Reproduce the 12 trials without a model account | [Run the saved repair](harness/BENCH.md#replay-a-real-policy-repair) |
+| Have your own agent repair a policy | [Development loop and proposal controls](harness/BENCH.md#improve-a-policy-and-watch-it-in-armature) |
+| Explore a run without installing anything | [Interactive camera replay](https://arpitg1304.github.io/robotics-agent-skills/replays/panda-transfer-blocks/) |
+| Program a simulated arm | [Code as policy](#-code-as-policy) · [Try MuJoCo](#stack-blocks-in-mujoco) · [Run an Armature workcell](#run-an-armature-workcell) |
+| Add skills to a coding agent | [Robotics knowledge skills](#-robotics-knowledge-skills) · [Installation](#-install-the-skills) |
+| Connect a simulator or robot | [Robot environment protocol](robot-env-protocol/README.md) · [Contributing](CONTRIBUTING.md) |
 
 ## 🧠 Code as policy
 
-The agent is the engineer, not the controller. It writes a program that finds objects with a
-camera, moves the arm through checked motion commands, and verifies each step by looking again.
-The program runs on its own, with no model in the loop. Afterwards the agent reads what each
-step recorded and edits the code.
+Ten experimental skills teach the agent to write a Python policy as a sequence of checked steps. The program reads cameras or a tracker and controls the robot during a trial. RAH scores it against simulator state and gives the agent evidence for the next edit. RAH runs policies on [Armature](https://github.com/arpitg1304/armature) and [MuJoCo](https://mujoco.org).
 
 Recorded runs, as pages you can scrub through and inspect step by step:
 
@@ -130,6 +111,8 @@ rah author run --project "$ARMATURE_HOME/examples/fasten-bolt.json" --summary
 Look for `result.status` equal to `succeeded`. This scripted task checks tool alignment and turns with an ideal spindle. To design your own scene, see the [Armature authoring skill](skills/armature-authoring/SKILL.md) and [project guide](harness/README.md#author-a-studio-project).
 
 #### Watch a Python policy in Armature
+
+[![Live Panda replay with named steps, camera frames and checks](docs/assets/code-as-policy/live-page.gif)](https://arpitg1304.github.io/robotics-agent-skills/replays/panda-transfer-blocks/)
 
 With Node.js 22+ and Chrome, watch a Panda move three blocks using cameras. If you already set `ARMATURE_HOME` above, skip `rah setup armature`. Add `--step` to `rah live` to start paused.
 
@@ -214,6 +197,8 @@ The skills for it: [code-as-policy](skills/code-as-policy/SKILL.md) for writing 
 what is not built yet: [harness/README.md](harness/README.md).
 
 ### Results so far
+
+In a [recorded stacking experiment](evals/code-as-policy-stack-blocks/), a fresh Claude Code agent used three harness runs, predicted its one failure before verification and scored 9/10 on held-out scenes. Another agent wrote [a camera policy](harness/examples/camera_stack/policy.py) in three runs and scored 10/10. These individual runs illustrate the workflow. They do not isolate the effect of installing the skills.
 
 Each policy scored once on the ten held-out seeds:
 

@@ -1,5 +1,8 @@
 # Robotics Agent Harness (`rah`)
 
+[Replay a real policy repair](BENCH.md#replay-a-real-policy-repair) ·
+[Generate a tracker policy from a Pilot recording](BENCH.md#derive-a-tracker-policy-from-a-pilot-demonstration)
+
 An experimental harness that lets a coding agent write robot programs the way it writes any
 other software: probe the rig, write code, run it, read what failed, fix it.
 

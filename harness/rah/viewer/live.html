@@ -63,10 +63,11 @@
       <span id="outcome" class="badge" hidden></span>
       <span class="muted">Step: <b id="current">–</b></span>
       <span id="status" class="badge run" style="margin-left:auto">starting</span>
+      <select id="quality" aria-label="Rendering quality" hidden></select>
       <button id="studioUi" title="Show the full ARMATURE studio interface">Studio UI</button>
     </header>
     <main>
-      <div id="studioWrap"><iframe id="studio" src="studio.html" title="ARMATURE studio"></iframe>
+      <div id="studioWrap"><iframe id="studio" src="studio.html?view=photoreal" title="ARMATURE studio"></iframe>
         <div id="timeline" hidden>
           <strong>MuJoCo</strong>
           <select id="perspective" aria-label="Viewer camera"></select>
@@ -115,6 +116,21 @@
         .app { display: block !important; height: 100vh !important; }
         .app > main { width: 100vw !important; height: 100vh !important; }`;
       let chromeStyle = null;
+
+      // Keep the selector available when the native spectator hides Studio's panels.
+      frame.addEventListener("load", () => {
+        const source = frame.contentDocument.getElementById("displayQuality");
+        const quality = $("quality");
+        if (!source) return;
+        quality.replaceChildren(...Array.from(source.options, o => new Option(o.text, o.value)));
+        quality.value = source.value;
+        quality.hidden = false;
+        quality.onchange = () => {
+          source.value = quality.value;
+          source.dispatchEvent(new Event("change"));
+        };
+        source.addEventListener("change", () => { quality.value = source.value; });
+      });
 
       function studio() {
         const api = frame.contentWindow?.armature;

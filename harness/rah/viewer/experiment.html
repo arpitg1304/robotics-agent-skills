@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Armature · Policy experiments</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1218;color:#edf4f6;font:15px system-ui;--lime:#c3f274;--border:1px solid #30404a}
+header,footer,.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}header,footer{padding:18px 24px}
+header{border-bottom:var(--border)}
+#quality{position:absolute;right:16px;top:16px;background:#0b151ee8;border-color:#627582;font-size:14px}
+#quality:disabled{opacity:1;color:#c6d4df}
+#qualityHint{position:absolute;right:16px;top:61px;background:#0b151ee8;color:#dbe5ea;max-width:230px;padding:8px 12px;font-size:13px;border-radius:7px}
+@media(max-width:620px){
+  #quality{top:10px;right:10px;font-size:12px;padding:7px}
+  #qualityHint{top:auto;bottom:10px;right:10px}
+  section #overlay{top:9px;left:9px;padding:6px 8px;max-width:calc(100% - 140px)}
+  #overlay small{font-size:10px;letter-spacing:0}
+  #overlay h1{font-size:16px}
+  #status{font-size:13px}
+  footer #seek{order:-1;flex-basis:100%}
+  footer #play,footer select{font-size:13px;min-width:0;padding:8px}
+  footer#controls{gap:8px;justify-content:space-between}
+}strong{letter-spacing:4px}b,small{color:var(--lime)}small{font:600 11px ui-monospace,Menlo,monospace;letter-spacing:1.2px}
+#status{margin-left:auto;color:#c2ced3}main{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:calc(100dvh - 55px)}
+article{display:flex;flex-direction:column;min-height:0}section{flex:1;position:relative;background:#13212c;min-height:0}
+canvas{display:block;width:100%;height:100%;position:absolute}#overlay{position:absolute;top:16px;left:16px;pointer-events:none;background:#0b151ecf;border-radius:10px;padding:13px 17px}
+h1{font-size:22px;margin:4px 0;text-shadow:0 1px 8px #10202b}aside{padding:22px;background:#121e27;overflow:auto;border-left:var(--border)}
+button,select,pre{font:inherit;background:#1c2a34;color:inherit;border:var(--border);border-radius:8px;padding:9px 12px}
+button,select,input{cursor:pointer;accent-color:var(--lime)}button:hover,button[aria-pressed=true]{border-color:var(--lime)}
+#play{background:var(--lime);color:#132012;font-weight:700;min-width:84px}input[type=range]{flex:1;min-width:100px}
+#versions{display:grid;gap:8px;margin:14px 0}#versions button{text-align:left}#versions span{float:right}
+#result{line-height:1.55;color:#c8d4dc}#result[data-fail=true]{color:#ffb59e}
+pre{font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}hr{border:0;border-top:var(--border);margin:22px 0}
+#time,#grip{font:12px ui-monospace,Menlo,monospace;color:#b6cfdd}label{font-size:14px}#grip{font-variant-numeric:tabular-nums}
+@media(max-width:850px){main{display:block;height:auto}section{flex:none;height:52vh}aside{border:0}header,footer{padding:12px}#status{margin:0}}
+body{display:flex;flex-direction:column;height:100dvh;font-size:14px;background:#0c131a}
+header{padding:14px 22px;background:#0b1117}
+main{flex:1;height:auto;min-height:0;grid-template-columns:minmax(0,1fr) 330px}
+#dashboard{display:grid;grid-template-columns:minmax(200px,1.5fr) repeat(2,minmax(158px,1fr)) minmax(176px,1fr);border-bottom:var(--border);background:#101a22}
+.metric{padding:15px 22px;min-width:0;border-right:var(--border)}
+.metric small,aside small{color:#a3b6c4}
+.metric output{display:block;font-size:25px;font-weight:600;letter-spacing:-.8px;font-variant-numeric:tabular-nums;margin:5px 0 2px}
+.metric span,#task{color:#a9bcc9;font-size:13px}
+#trend{display:flex;align-items:stretch;height:46px;gap:5px;margin:5px 0;overflow-x:auto}
+#trend button{flex:1;min-width:9px;padding:0;position:relative;background:#23323b;border:none;border-radius:4px;overflow:hidden}
+#trend i{display:block;position:absolute;bottom:0;width:100%;min-height:3px;background:#7bacc7}
+#trend .winner i{background:var(--lime)}
+#trend button[aria-pressed=true],#trend button:hover{outline:1px solid white;outline-offset:-1px}
+#trend button:focus-visible{outline:2px solid var(--lime);outline-offset:-2px}
+#development{color:var(--lime)}#held{color:#98dafe}
+#trendTitle{display:flex;justify-content:space-between;align-items:center}
+#trendTitle span{font:12px monospace}
+#versions{gap:5px;max-height:32vh;overflow:auto}
+#versions button{font-size:13px;padding:8px 10px}
+#versions button[aria-pressed=true]{background:#27372f}
+#versions .winner span{color:var(--lime)}
+aside{padding:16px 18px}
+nav{display:flex;gap:4px;padding:4px;border-radius:10px;background:#0c141b;margin-bottom:15px}
+nav button{flex:1;border:0;background:transparent;color:#a9bcc9;font-weight:600}
+nav button[aria-pressed=true]{background:#2b414f;color:white}
+#public .row{justify-content:space-between;gap:5px}
+#compareToggle{font-weight:600;font-size:13px;width:100%;margin:14px 0 0}
+#compareToggle[aria-pressed=true]{color:var(--lime)}
+button:disabled{opacity:.5;cursor:default}
+#analysis h2{font-size:17px;margin:18px 0 8px}
+#analysis p,#message{line-height:1.45;color:#b5c6d1;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 2px;border-bottom:var(--border)}
+th{color:#9caebb;font-weight:500}
+th:first-child,td:first-child{text-align:left}
+#analysis td:last-child{color:#d5f6a2}
+#gap{font-size:15px;color:#98dafe}
+#stage{display:flex;min-width:0}
+.pane{flex:1;position:relative;min-width:0;overflow:hidden}
+#before{border-right:2px solid #0b1218}
+#baseLabel,#trialLabel{position:absolute;bottom:14px;left:14px;padding:7px 10px;background:#0a141ee6;border-radius:6px;font:12px ui-monospace,monospace}
+#trialLabel{color:var(--lime)}
+#stage.split #overlay{display:none}
+#trend em{position:relative;font:600 12px ui-monospace,monospace;color:#e8f2f9}
+#trend button.full em{color:#12202a}
+#trend button[aria-pressed=true]::after{content:"";position:absolute;inset:0;border:2px solid white;border-radius:4px}
+#trend button{container-type:inline-size}
+@container (max-width:36px){#trend em{display:none}}
+#message{position:absolute;bottom:48px;left:14px;background:#0b151ee8;padding:9px;border-radius:6px}
+footer#controls{padding:13px 16px;gap:10px;border-top:var(--border)}
+hr{margin:16px 0}
+@media(max-width:1000px){.metric{padding:12px}main{grid-template-columns:minmax(0,1fr) 298px}}
+@media(max-width:850px){body{height:auto}#dashboard{grid-template-columns:1fr 1fr}.metric{border-bottom:var(--border);padding:10px 14px}.metric output{font-size:21px}#trend{height:32px}header{padding:12px;gap:8px}#status{font-size:12px}#stage.split{flex-direction:column;height:78vh}#before{border-right:none;border-bottom:2px solid #0b1218}#stage.split #overlay{display:none}#versions{max-height:none}footer#controls{padding:10px;gap:6px}}
+@media(max-width:480px){.metric small{font-size:10px;letter-spacing:.5px}.metric span{font-size:11px}#trendTitle span{display:none}#time{width:100%;text-align:center;order:-1}}
+</style>
+<header><strong>ARMATURE <b>/</b></strong> Policy experiments <span id="status" aria-live="polite">Connecting…</span></header>
+<div id="dashboard">
+<div class="metric"><div id="trendTitle"><small>REVISION SCORES</small><span id="count"></span></div>
+<div id="trend" aria-label="Development success by revision"></div><span id="task"></span></div>
+<div class="metric"><small>DEVELOPMENT</small><output id="development">—</output><span id="developmentNote"></span></div>
+<div class="metric"><small>HELD OUT</small><output id="held">—</output><span id="heldNote"></span></div>
+<div class="metric"><small id="budgetLabel">TRIALS</small><output id="usage">—</output><span id="usageNote"></span></div>
+</div>
+<main>
+<article>
+<section id="stage">
+<div class="pane" id="before" hidden><canvas id="baseCanvas" aria-label="Baseline"></canvas><span id="baseLabel"></span></div>
+<div class="pane"><canvas id="currentCanvas" aria-label="Armature trial replay"></canvas><span id="trialLabel" hidden></span></div>
+<span id="message" role="status" hidden></span>
+<div id="overlay"><small id="title">PUBLIC TRIALS</small><h1 id="step">Waiting for a revision</h1><span id="grip"></span></div>
+<select id="quality" aria-label="Rendering quality" disabled>
+<option value="photoreal">Photoreal</option><option value="cinema">Cinema</option>
+<option value="studio">Studio</option><option value="performance">Performance</option>
+</select>
+<span id="qualityHint" role="status" hidden></span>
+</section>
+<footer id="controls">
+<button id="play" disabled>Play</button><input type="range" id="seek" min="0" max="0" value="0" aria-label="Simulation tick">
+<span id="time"></span>
+<select id="speed" aria-label="Playback speed"><option value="1">1×</option><option selected value="3">3×</option><option value="6">6×</option></select>
+<select id="view" aria-label="Camera"><option value="wide">Workbench</option><option value="tool">Gripper</option><option value="top">Top</option></select>
+</footer>
+</article>
+<aside>
+<nav aria-label="Experiment details"><button id="replay" aria-pressed="true">Replay</button><button id="outcomes" aria-pressed="false">Outcomes</button></nav>
+<div id="analysis" hidden></div><div id="public">
+<div class="row"><small>DEVELOPMENT</small><select id="seed" aria-label="Public seed"></select></div>
+<div id="versions"></div>
+<label><input id="follow" type="checkbox" checked> Follow new revisions</label>
+<button id="compareToggle" disabled aria-pressed="false">Compare with baseline</button>
+<hr><small>SELECTED TRIAL</small><p id="result"></p>
+<small id="location">PYTHON</small><pre id="source">Run a policy to see its trace.</pre>
+<small id="compare"></small><pre id="changes" hidden></pre>
+</div></aside>
+</main>
+<iframe hidden title="Armature renderer" id="engine"></iframe>
+<script>
+const $ = id => document.getElementById(id);
+let loop, version, frames=[], lines=[], renderer, row, playing=false, cursor=0, last=0, request=0, signature='';
+const quality=$('quality');
+function syncQuality(requested) {
+  const legacy=typeof renderer.setQuality!=='function';
+  quality.disabled=legacy;
+  if (legacy && !quality.querySelector('[value=classic]')) quality.add(new Option('Classic','classic'));
+  quality.value=legacy?'classic':renderer.quality;
+  const hint=$('qualityHint');
+  hint.hidden=quality.value===requested;
+  hint.textContent=legacy?'Rebuild Armature and restart the viewer to enable Photoreal.':
+    'This device uses Studio lighting for this profile.';
+}
+quality.onchange=()=>{
+  const requested=quality.value;
+  renderer.setQuality(requested);
+  baseRenderer?.setQuality?.(requested);
+  syncQuality(requested);
+  draw();
+};
+const nameOf = n => 'v'+String(n).padStart(4,'0');
+function element(tag, text) {
+  const node=document.createElement(tag);
+  node.textContent=text;
+  return node;
+}
+function breakdown(label,m) {
+  const panel=$('analysis');
+  panel.append(element('h2',label));
+  if(!m){panel.append(element('p','No verification for this history.'));return}
+  const table=document.createElement('table');
+  function add(values,tag='td'){
+    const tr=table.insertRow();
+    for(const value of values) tr.append(element(tag,value));
+  }
+  add(['Outcome','Baseline',nameOf(comparison.selected)],'th');
+  add(['Passed',m.baseline.passed,m.selected.passed]);
+  const failures=new Set([...Object.keys(m.baseline.failures),...Object.keys(m.selected.failures)]);
+  for(const k of failures) add([k.replaceAll('_',' '),m.baseline.failures[k]||0,m.selected.failures[k]||0]);
+  panel.append(table,element('p',m.gained+' gained · '+m.lost+' lost · '+m.bothPassed+' passed both · '+m.bothFailed+' failed both'));
+}
+function dashboard(data) {
+  const revisions=data.revisions;
+  comparison=data.comparison;
+  $('task').textContent=data.task;
+  $('count').textContent=revisions.length+' scored';
+  $('trend').replaceChildren();
+  for(const r of revisions){
+    const button=element('button','');
+    button.title=nameOf(r.version)+' · '+r.passed+'/'+r.total+' development trials passed';
+    button.setAttribute('aria-label',button.title);
+    button.value=r.version;
+    button.classList.toggle('winner',r.version===comparison?.selected);
+    const bar=element('i','');
+    bar.style.height=(100*r.passed/r.total)+'%';
+    button.classList.toggle('full',r.passed/r.total>=0.7);
+    button.append(bar,element('em',r.passed+'/'+r.total));
+    button.onclick=()=>choose(r.version);
+    $('trend').append(button);
+  }
+  $('analysis').replaceChildren();
+  for(const [id,m] of [['development',comparison?.dev],['held',comparison?.heldOut]]){
+    $(id).textContent=m?m.baseline.passed+'/'+m.total+' → '+m.selected.passed+'/'+m.total:'—';
+    $(id+'Note').textContent=m?m.gained+' gained · '+m.lost+' lost':!revisions.length?'Awaiting baseline':!comparison?'Report unavailable':'Awaiting verification';
+  }
+  $('usage').textContent=loop?loop.trials+' / '+loop.maxTrials:revisions.reduce((sum,r)=>sum+r.total,0);
+  $('usageNote').textContent=loop?loop.attempts.length+' of '+loop.iterations+' proposals':'Scored public trials';
+  $('budgetLabel').textContent=loop?'LATEST LOOP TRIALS':'DEVELOPMENT TRIALS';
+  if(!comparison){
+    $('analysis').append(element('p',revisions.length?'Cannot validate the report. Check experiment report.':'Waiting for the first policy.'));
+    return;
+  }
+  $('analysis').append(element('small','BASELINE → '+nameOf(comparison.selected)));
+  if(data.task==='shifted-blocks-v1'){
+    const diagram=element('div','');
+    diagram.innerHTML=`<svg viewBox="0 0 300 122" role="img" aria-label="Pickup layout schematic. Held-out positions move left from the fixed development column. Targets stay fixed." style="width:100%;margin-top:12px;background:#0b141b;border-radius:8px">
+      <g fill="#bacbd5" font-size="12" text-anchor="middle">
+        <text x="42" y="18">Held out</text><text x="132" y="18">Dev</text><text x="257" y="18">Targets</text>
+      </g>
+      ${['#fc866d','#67b9ff','#f4c442'].map((c,i)=>`<g transform="translate(0 ${40+i*30})" fill="${c}">
+        <rect x="21" y="-11" width="42" height="22" rx="4" fill-opacity=".15" stroke="${c}" stroke-dasharray="3 3"/>
+        <path d="M114 0H72l5 -4M72 0l5 4" fill="none" stroke="#90aaba"/>
+        <rect x="${126-2*i}" y="${-6-2*i}" width="${12+4*i}" height="${12+4*i}" rx="2"/>
+        <rect x="245" y="-12" width="24" height="24" rx="3" fill-opacity=".12" stroke="${c}"/>
+      </g>`).join('')}
+    </svg>`;
+    $('analysis').append(diagram,element('p','One fixed layout during repair. Held-out blocks start 55–90 mm farther left with up to 15 mm of row variation. Dashed areas illustrate the ranges.'));
+  }
+  breakdown('Development',comparison.dev);
+  breakdown('Held out',comparison.heldOut);
+  if(comparison.heldOut){
+    const gap=100*(comparison.dev.selected.successRate-comparison.heldOut.selected.successRate);
+    const note=element('div','Development − held out  '+(gap>0?'+':'')+gap.toFixed(1)+' pp');
+    note.id='gap';
+    $('analysis').append(note,element('p','Same reference-screened scenes for both policies. Only public trials can be replayed.'));
+  }
+}
+function tabs(analysis){
+  $('analysis').hidden=!analysis;
+  $('public').hidden=analysis;
+  $('outcomes').setAttribute('aria-pressed',analysis);
+  $('replay').setAttribute('aria-pressed',!analysis);
+}
+$('outcomes').onclick=()=>tabs(true);
+$('replay').onclick=()=>tabs(false);
+function choose(n){
+  $('follow').checked=false;
+  tabs(false);
+  load(n);
+}
+function highlight(){
+  for(const b of document.querySelectorAll('#versions button,#trend button')) b.setAttribute('aria-pressed',Number(b.value)===version);
+}
+let comparison,baseRenderer,baseClip,split=false;
+function endTick(){return Math.max(frames.length,baseClip?.frames.length||0)-1}
+function play(on){
+  playing=on;
+  $('play').textContent=on?'Pause':cursor>=endTick()?'Replay':'Play';
+}
+function caption(n,clip){
+  const end=clip.frames.length-1;
+  const tick=Math.min(Math.floor(cursor),end);
+  const outcome=clip.row.ok?'Passed':clip.row.failure?.step?clip.row.failure.step+' failed':clip.row.outcome;
+  return (n===1?'Baseline':nameOf(n))+' · '+(tick===end?outcome:clip.frames[tick].step||'Start')+' · '+tick;
+}
+function draw(){
+  if(!frames.length || !renderer) return;
+  const i=Math.min(Math.floor(cursor),frames.length-1), f=frames[i], end=i===frames.length-1;
+  renderer.draw(frames,i,$('view').value);
+  if(baseRenderer){
+    baseRenderer.draw(baseClip.frames,Math.min(Math.floor(cursor),baseClip.frames.length-1),$('view').value);
+    $('baseLabel').textContent=caption(1,baseClip);
+    $('trialLabel').textContent=caption(version,{row,frames});
+  }
+  $('seek').value=Math.floor(cursor);
+  $('time').textContent=Math.floor(cursor)+' / '+endTick();
+  $('step').textContent=end?(row.ok?'Placement verified':row.failure?.step||row.outcome):f.step||'Initial pose';
+  $('grip').textContent=(f.holding?'Holding':'Jaw')+' · '+(f.q[7]*1000).toFixed(1)+' mm';
+  const line=(end && row.failure?.line)||f.line;
+  $('location').textContent=line?'PYTHON  /  LINE '+line:'PYTHON';
+  $('source').textContent=line?lines[line-1]?.trim():'Awaiting first command';
+}
+function animate(now){
+  if(playing && frames.length){
+    cursor=Math.min(endTick(),cursor+Math.min(100,now-last)*0.03*Number($('speed').value));
+    draw();
+    if(cursor===endTick()) play(false);
+  }
+  last=now;
+  requestAnimationFrame(animate);
+}
+$('play').onclick=()=>{if(cursor>=endTick()) cursor=0;play(!playing)};
+$('seek').oninput=()=>{cursor=Number($('seek').value);play(false);draw()};
+$('view').onchange=draw;
+window.onresize=draw;
+async function showChanges(){
+  const n=version;
+  const parent=loop?.attempts.find(a=>a.version===n)?.parent || (n>1?1:null);
+  $('compare').textContent=parent?'CHANGES FROM '+nameOf(parent):'';
+  $('changes').hidden=!parent;
+  $('changes').textContent='';
+  if(parent){
+    const diff=await fetch('diff/'+parent+'/'+n);
+    if(diff.ok){
+      const text=await diff.text();
+      if(version===n){
+        $('changes').textContent=text||'No source changes';
+      }
+    }
+  }
+}
+function setSplit(on){
+  split=on;
+  $('stage').classList.toggle('split',on);
+  $('before').hidden=$('trialLabel').hidden=!on;
+  $('compareToggle').setAttribute('aria-pressed',on);
+  $('compareToggle').textContent=on?'Exit comparison':'Compare with baseline';
+}
+function resetCanvas(id){
+  const canvas=$(id).cloneNode(false);
+  $(id).replaceWith(canvas);
+  return canvas;
+}
+async function clipFor(n,seed){
+  const response=await fetch('clip/'+n+'/'+seed);
+  if(!response.ok) throw Error('Recording unavailable');
+  return response.json();
+}
+async function load(n,compare=split,start=0,resume=true){
+  const token=++request;
+  version=n;
+  showChanges().catch(()=>{});
+  highlight();
+  play(false);
+  $('compareToggle').disabled=$('seek').disabled=$('play').disabled=quality.disabled=true;
+  const seed=$('seed').value;
+  const wanted=compare && n>1;
+  $('message').hidden=true;
+  $('title').textContent=nameOf(n)+'   /   SEED '+seed+'   /   REPLAY';
+  renderer?.dispose();baseRenderer?.dispose();
+  renderer=baseRenderer=baseClip=null;
+  frames=[];cursor=0;
+  const canvas=resetCanvas('currentCanvas');
+  const prior=resetCanvas('baseCanvas');
+  setSplit(false);
+  $('step').textContent='Loading trial…';
+  for(const id of ['source','time','grip','result','location']) $(id).textContent='';
+  try{
+    const [clip,baseline]=await Promise.all([clipFor(n,seed),wanted?clipFor(1,seed).catch(()=>null):null]);
+    if(token!==request) return;
+    frames=clip.frames;row=clip.row;
+    $('result').dataset.fail=!row.ok;
+    $('result').textContent=(row.ok?'Passed':row.failure?.error||row.outcome)+' · '+(row.ticks??'—')+' ticks';
+    if(!frames.length){$('step').textContent='No recording for this trial';return}
+    lines=clip.source.split('\n');
+    const requested=quality.value;
+    const create=$('engine').contentWindow.armature.createPolicyView;
+    if(wanted && baseline?.frames.length && baseline.row.projectHash===row.projectHash){
+      setSplit(true);
+      try{
+        baseRenderer=create(prior,baseline.project,{quality:requested});
+        baseClip=baseline;
+      }catch{setSplit(false)}
+    }
+    if(wanted && !baseClip){
+      $('message').textContent='Baseline replay unavailable for this seed.';
+      $('message').hidden=false;
+    }
+    renderer=create(canvas,clip.project,{quality:requested});
+    syncQuality(requested);
+    $('seek').max=endTick();
+    $('compareToggle').disabled=n===1;
+    $('seek').disabled=$('play').disabled=false;
+    cursor=Math.min(start,endTick());
+    draw();play(resume && cursor<endTick());
+  }catch(error){
+    if(token!==request) return;
+    renderer?.dispose();baseRenderer?.dispose();
+    renderer=baseRenderer=baseClip=null;
+    setSplit(false);
+    $('step').textContent='Replay unavailable';
+    $('result').textContent='Check the recording, WebGL and Armature build.';
+    console.error(error);
+  }
+}
+$('compareToggle').onclick=()=>load(version,!split,cursor,playing);
+$('seed').onchange=()=>version && load(version);
+async function poll(){
+  try{
+    const response=await fetch('history');
+    if(!response.ok) throw Error();
+    const data=await response.json(), latest=data.revisions.at(-1);
+    loop=data.loop;
+    const attempt=loop?.attempts.at(-1);
+    $('status').textContent=loop ? (loop.stop==='running'?'Attempt '+(attempt?.attempt||0)+' / '+loop.iterations+' · '+(attempt?.decision||'starting'):loop.stop==='target'?'Target reached':'Stopped · '+loop.stop):'Public replay';
+    if(data.comparison) $('status').textContent+='  /  Baseline → '+nameOf(data.comparison.selected);
+    if(!$('seed').options.length) for(const seed of data.seeds) $('seed').add(new Option('Seed '+seed,seed));
+    const key=JSON.stringify(data);
+    if(key!==signature){
+      dashboard(data);
+      $('versions').replaceChildren();
+      for(const r of data.revisions){
+        const b=document.createElement('button'), score=document.createElement('span');
+        score.textContent=r.passed+' / '+r.total;
+        const decision=loop?.attempts.find(a=>a.version===r.version)?.decision;
+        b.value=r.version;
+        b.textContent=nameOf(r.version)+'  ·  '+(decision?.replaceAll('-',' ') || (r.version===1?'Baseline':'Revision'));
+        b.setAttribute('aria-pressed',r.version===version);
+        if(r.version===comparison?.selected) {
+          b.classList.add('winner');
+          b.textContent+=' · best';
+        }
+        b.append(score);
+        b.onclick=()=>choose(r.version);
+        $('versions').append(b);
+      }
+      signature=key;
+      highlight();
+      if(version) await showChanges();
+    }
+    if(latest && (!version || ($('follow').checked && version!==latest.version))) await load(latest.version);
+  }catch{$('status').textContent='Waiting for experiment server…'}
+  setTimeout(poll,1500);
+}
+$('engine').onload=()=>{poll();requestAnimationFrame(animate)};
+$('engine').src='studio';
+</script>
+</html>

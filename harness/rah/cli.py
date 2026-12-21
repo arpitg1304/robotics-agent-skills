@@ -299,9 +299,15 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
 
     from .author import register as register_author
+    from .experiment import register as register_experiment
+    from .demo import register as register_demo
     from .bench_cli import register as register_bench
+    from .demonstration import register as register_derive
     register_author(commands)
+    register_experiment(commands)
+    register_demo(commands)
     register_bench(commands)
+    register_derive(commands)
 
     setup = commands.add_parser("setup", help="Install a simulator backend: armature, or mujoco.")
     setup.add_argument("backend", choices=["armature", "mujoco"])

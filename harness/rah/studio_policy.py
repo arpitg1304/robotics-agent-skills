@@ -89,6 +89,8 @@ class Interpreter:
         self.variables = {}
         self.budget = 12000
         self.line = 1
+        self.last_motion = None
+        self.lookup_failed = False
         self.step = None
 
     def tick(self, node):
@@ -110,7 +112,13 @@ class Interpreter:
         if isinstance(n, ast.Attribute):
             return {"ctx.devices": self.context.devices, "ctx.layout": self.context.layout}[path(n)]
         if isinstance(n, ast.Subscript):
-            return self.value(n.value)[self.value(n.slice)]
+            container, key = self.value(n.value), self.value(n.slice)
+            self.line = n.lineno
+            try:
+                return container[key]
+            except (KeyError, IndexError, TypeError):
+                self.lookup_failed = container is self.last_motion and isinstance(container, dict)
+                raise
         if isinstance(n, (ast.List, ast.Tuple)):
             items = [self.value(x) for x in n.elts]
             if len(items) > 32 or any(type(x) not in (str, int, float, bool) for x in items):
@@ -138,7 +146,10 @@ class Interpreter:
                 return self.context.target(*args, **kwargs)
             if name == "ctx.part":
                 return self.context.part(*args, **kwargs)
-            return CALLS[name](*args, **kwargs)
+            result = CALLS[name](*args, **kwargs)
+            if name in ("p.gripper", "p.close_until_contact", "p.move_to"):
+                self.last_motion = result
+            return result
         raise ValueError("Unsupported expression.")
 
     def assign(self, target, value):
@@ -198,12 +209,14 @@ class StudioSession(LiveSession):
 
     def start_trace(self, interpreter):
         self.interpreter = interpreter
-        self.pending = [] if self.compact else [self.backend.request("studioFrame")]
+        self.pending = [] if self.compact and not self.record else [self.backend.request("studioFrame")]
         self.readings = []
         self.tick = 0
         self.flush_trace()
 
     def flush_trace(self):
+        if self.record:
+            return
         if self.pending or self.readings:
             print(json.dumps({"frames": self.pending, "readings": self.readings},
                              separators=(",", ":"), allow_nan=False), flush=True)
@@ -231,7 +244,7 @@ class StudioSession(LiveSession):
         return sample
 
     def _advance(self, n=1):
-        if self.compact:
+        if self.compact and not self.record:
             return super()._advance(n)
         result = self.backend.request("step", n=n, studioFrames=True)
         self.rig.done = result["done"]
@@ -245,7 +258,7 @@ class StudioSession(LiveSession):
         return {"step": self.tick, "done": self.rig.done}
 
 
-def run(request):
+def run(request, *, record=False):
     statements = parse(request["source"])
     project = request["project"]
     if project["robotId"] != "panda":
@@ -255,6 +268,7 @@ def run(request):
     task = {"name": "studio-placement", "instruction": "Place and release.", "scene": {"studioProject": project}}
     session = StudioSession(manifest, task, HERE, headless=True, speed=0, step_mode=False)
     session.profile = profile
+    session.record = record and bool(profile)
     session.compact = request.get("compact", False)
     session.tracker_reads = 0
     session.read_limit_hit = False
@@ -294,6 +308,11 @@ def run(request):
                 if failed["status"] == "failed":
                     failure = {"step": failed["name"], "tick": failed["end"]["step"],
                                "line": interpreter.line, "error": str(exc)[:250]}
+            if profile and interpreter.lookup_failed:
+                # Only a lookup on the latest motion result is attributable.
+                # Restricted observations and arbitrary exceptions stay opaque.
+                failure = {"step": interpreter.step.name if interpreter.step else None,
+                           "line": interpreter.line, "error": "Invalid policy lookup"}
         session.flush_trace()
         report = session.rig._finish()["report"]
         if session.compact:
@@ -301,10 +320,14 @@ def run(request):
                       "reads": session.tracker_reads, "goalErrorM": report["goal_error_m"],
                       "outcome": "read-limit" if session.read_limit_hit else ("policy-error" if error else report["outcome"])}
             if profile:
+                if failure is not None:
+                    failure.setdefault("tick", report["steps"])
                 studio = report["studio"]
                 result.update(stableTicks=studio["stable_ticks"], failure=failure, checksPassed=[
                     bool(item["checks"]) and all(c["pass"] is True for c in item["checks"])
                     for item in studio["results"]])
+            if session.record:
+                result["frames"] = session.pending
             return result
         steps = [dict(name=s["name"], status=s["status"], tick=s["end"]["step"], start=s["begin"]["step"],
                       checks=s["checks"], error=s["error"])
@@ -323,6 +346,6 @@ if __name__ == "__main__":
     resource.setrlimit(resource.RLIMIT_CPU, (15, 16))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     try:
-        print(json.dumps(run(json.load(sys.stdin)), allow_nan=False))
+        print(json.dumps(run(json.load(sys.stdin), record=sys.argv[1:] == ["--record"]), allow_nan=False))
     except Exception as exc:
         print(json.dumps({"ok": False, "error": str(exc)[:400]}))

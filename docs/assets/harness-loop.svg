@@ -1,144 +1,90 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="540" viewBox="0 0 1000 540" role="img" aria-labelledby="title desc">
-  <title id="title">The code-as-policy loop on the rah harness</title>
-  <desc id="desc">An agent probes the rig, writes a policy program of named steps, runs it on dev seeds in simulation, reads the step records and fixes one thing at a time, then verifies on held-out seeds. The policy only sees the device bus; the evaluator works on simulator ground truth that only the developer sees.</desc>
-  <defs>
-    <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }
-      .h1 { font-size: 22px; font-weight: 700; fill: #e6edf3; }
-      .sub { font-size: 14px; fill: #8b949e; }
-      .step { font-size: 15px; font-weight: 700; fill: #e6edf3; letter-spacing: 0.04em; }
-      .num { font-size: 12px; font-weight: 700; fill: #ffffff; }
-      .cmd { font-size: 13px; fill: #58a6ff; }
-      .body { font-size: 12px; fill: #8b949e; }
-      .label { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; }
-      .key { font-size: 13px; font-weight: 600; fill: #e6edf3; }
-      .note { font-size: 12.5px; fill: #8b949e; }
-      .node { fill: #161b22; stroke: #30363d; stroke-width: 1.2; }
-    </style>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#6e7681"/>
-    </marker>
-    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#d29922"/>
-    </marker>
-    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#3fb950"/>
-    </marker>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="554" viewBox="0 0 1080 554" role="img" aria-labelledby="title desc">
+<title id="title">How the Robotics Agent Harness tests a Python policy</title>
+<desc id="desc">Probe devices, write a policy, run development trials and inspect failed checks. Edit and rerun before verifying frozen code on held-out layouts. The policy uses device data. The evaluator checks simulator state independently.</desc>
+<defs>
+  <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101f32"/><stop offset="1" stop-color="#090f1c"/></linearGradient>
+  <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#f7fcff"/><stop offset="1" stop-color="#87a8cc"/></linearGradient>
+  <pattern id="grid" width="48" height="24" patternUnits="userSpaceOnUse"><path d="M0 0L48 24M48 0L0 24" stroke="#28415b" fill="none"/></pattern>
+  <style>
+    text{font-family:Arial,Helvetica,sans-serif;fill:#f0f6ff}
+    .label{font-weight:bold;font-size:14px;letter-spacing:1.8px}
+    .body{font-size:17px;fill:#c0d0e3}
+    .code{font-family:Menlo,Consolas,monospace;font-size:17px}
+    .blue{fill:#71d8ff}.green{fill:#68efb6}.gold{fill:#ffca75}.violet{fill:#c2acff}
+  </style>
+</defs>
+<rect width="1080" height="554" rx="22" fill="url(#bg)"/>
+<text x="32" y="49" font-size="29" font-weight="bold">How a Python policy earns a pass</text>
+<text x="1048" y="46" text-anchor="end" class="label blue">ROBOTICS AGENT HARNESS</text>
+<g transform="translate(32 82)">
+  <rect width="184" height="154" rx="14" fill="#182a40" stroke="#34506b"/>
+  <path d="M0 5V0H5 M15 0H20V5 M20 15V20H15 M5 20H0V15 M6 10a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" transform="translate(18 18)" fill="none" stroke="#71d8ff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="51" y="36" font-size="22" font-weight="bold">Probe</text>
+  <text x="17" y="72" class="code blue">rah probe</text>
+  <text x="17" y="108" class="body">Discover devices<tspan x="17" dy="23">and motion limits.</tspan></text>
+  <path d="M187 77H204M198 71L204 77L198 83" stroke="#8cabc9" stroke-width="2" fill="none"/>
+</g>
+<g transform="translate(240 82)">
+  <rect width="184" height="154" rx="14" fill="#182a40" stroke="#34506b"/>
+  <path d="M5 4L-1 10L5 16 M15 4L21 10L15 16 M12 0L8 20" transform="translate(18 18)" fill="none" stroke="#71d8ff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="51" y="36" font-size="22" font-weight="bold">Write</text>
+  <text x="17" y="72" class="code blue">policy.py</text>
+  <text x="17" y="108" class="body">Give each action<tspan x="17" dy="23">a named check.</tspan></text>
+  <path d="M187 77H204M198 71L204 77L198 83" stroke="#8cabc9" stroke-width="2" fill="none"/>
+</g>
+<g transform="translate(448 82)">
+  <rect width="184" height="154" rx="14" fill="#182a40" stroke="#34506b"/>
+  <path d="M3 0L20 10L3 20Z" transform="translate(18 18)" fill="none" stroke="#71d8ff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="51" y="36" font-size="22" font-weight="bold">Run</text>
+  <text x="17" y="72" class="code blue">rah run</text>
+  <text x="17" y="108" class="body">Test the policy on<tspan x="17" dy="23">known layouts.</tspan></text>
+  <path d="M187 77H204M198 71L204 77L198 83" stroke="#8cabc9" stroke-width="2" fill="none"/>
+</g>
+<g transform="translate(656 82)">
+  <rect width="184" height="154" rx="14" fill="#182a40" stroke="#34506b"/>
+  <path d="M0 8a8 8 0 1 0 16 0a8 8 0 1 0 -16 0 M14 14L21 21" transform="translate(18 18)" fill="none" stroke="#71d8ff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="51" y="36" font-size="22" font-weight="bold">Inspect</text>
+  <text x="17" y="72" class="code blue">steps.jsonl</text>
+  <text x="17" y="108" class="body">Find the first<tspan x="17" dy="23">failed check.</tspan></text>
+  <path d="M187 77H204M198 71L204 77L198 83" stroke="#68efb6" stroke-width="2" fill="none"/>
+</g>
+<g transform="translate(864 82)">
+  <rect width="184" height="154" rx="14" fill="#10332e" stroke="#42cb98"/>
+  <path d="M1 3L10 0L19 3V10Q19 16 10 21Q1 16 1 10Z M6 10L9 13L14 7" transform="translate(18 18)" fill="none" stroke="#68efb6" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="51" y="36" font-size="22" font-weight="bold">Verify</text>
+  <text x="17" y="72" class="code green">rah verify</text>
+  <text x="17" y="108" class="body">Freeze the code.<tspan x="17" dy="23">Test new layouts.</tspan></text>
 
-  <!-- Card -->
-  <rect x="0.5" y="0.5" width="999" height="539" rx="14" fill="#0d1117" stroke="#30363d"/>
-
-  <text x="36" y="50" class="sans h1">Code as policy, on the rah harness</text>
-  <text x="36" y="74" class="sans sub">The agent writes the program. The program runs without it. The simulator decides whether it works.</text>
-
-  <!-- Step 1: probe -->
-  <g transform="translate(36,104)">
-    <rect class="node" width="164" height="104" rx="10"/>
-    <circle cx="22" cy="22" r="11" fill="#1f6feb"/>
-    <text x="22" y="26" text-anchor="middle" class="sans num">1</text>
-    <text x="40" y="27" class="sans step">PROBE</text>
-    <text x="14" y="52" class="mono cmd">rah probe</text>
-    <text x="14" y="74" class="sans body">Read every device: units,</text>
-    <text x="14" y="90" class="sans body">frames, rates, limits</text>
-  </g>
-
-  <!-- Step 2: write -->
-  <g transform="translate(226,104)">
-    <rect class="node" width="164" height="104" rx="10"/>
-    <circle cx="22" cy="22" r="11" fill="#1f6feb"/>
-    <text x="22" y="26" text-anchor="middle" class="sans num">2</text>
-    <text x="40" y="27" class="sans step">WRITE</text>
-    <text x="14" y="52" class="mono cmd">policy.py</text>
-    <text x="14" y="74" class="sans body">Named steps: perceive,</text>
-    <text x="14" y="90" class="sans body">move, check each one</text>
-  </g>
-
-  <!-- Step 3: run -->
-  <g transform="translate(416,104)">
-    <rect class="node" width="164" height="104" rx="10"/>
-    <circle cx="22" cy="22" r="11" fill="#1f6feb"/>
-    <text x="22" y="26" text-anchor="middle" class="sans num">3</text>
-    <text x="40" y="27" class="sans step">RUN</text>
-    <text x="14" y="52" class="mono cmd">rah run / live</text>
-    <text x="14" y="74" class="sans body">Dev seeds: fast batch,</text>
-    <text x="14" y="90" class="sans body">or watched step by step</text>
-  </g>
-
-  <!-- Step 4: read -->
-  <g transform="translate(606,104)">
-    <rect class="node" width="164" height="104" rx="10"/>
-    <circle cx="22" cy="22" r="11" fill="#1f6feb"/>
-    <text x="22" y="26" text-anchor="middle" class="sans num">4</text>
-    <text x="40" y="27" class="sans step">READ</text>
-    <text x="14" y="52" class="mono cmd">steps.jsonl</text>
-    <text x="14" y="74" class="sans body">First failing step, its</text>
-    <text x="14" y="90" class="sans body">checks and keyframes</text>
-  </g>
-
-  <!-- Step 5: verify -->
-  <text x="878" y="96" text-anchor="middle" class="sans label" fill="#3fb950">ACCEPTANCE GATE</text>
-  <g transform="translate(796,104)">
-    <rect width="164" height="104" rx="10" fill="#0f2a1a" stroke="#3fb950" stroke-width="1.4"/>
-    <circle cx="22" cy="22" r="11" fill="#238636"/>
-    <text x="22" y="26" text-anchor="middle" class="sans num">5</text>
-    <text x="40" y="27" class="sans step">VERIFY</text>
-    <text x="14" y="52" class="mono cmd" style="fill:#3fb950">rah verify</text>
-    <text x="14" y="74" class="sans body">Seeds the policy</text>
-    <text x="14" y="90" class="sans body">was never tuned against</text>
-  </g>
-
-  <!-- Forward arrows -->
-  <line x1="202" y1="156" x2="222" y2="156" stroke="#6e7681" stroke-width="2" marker-end="url(#arrow)"/>
-  <line x1="392" y1="156" x2="412" y2="156" stroke="#6e7681" stroke-width="2" marker-end="url(#arrow)"/>
-  <line x1="582" y1="156" x2="602" y2="156" stroke="#6e7681" stroke-width="2" marker-end="url(#arrow)"/>
-  <line x1="772" y1="156" x2="792" y2="156" stroke="#3fb950" stroke-width="2" marker-end="url(#arrow-green)"/>
-
-  <!-- Loop back: read -> write -->
-  <path d="M688,210 L688,240 Q688,250 678,250 L318,250 Q308,250 308,240 L308,214" fill="none" stroke="#d29922" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow-amber)"/>
-  <rect x="398" y="238" width="200" height="24" rx="12" fill="#0d1117"/>
-  <text x="498" y="255" text-anchor="middle" class="sans note" style="fill:#d29922;font-weight:600">fix one thing, rerun, compare</text>
-  <text x="498" y="280" text-anchor="middle" class="sans note">Every attempt goes to the ledger with a hash of the code that produced it.</text>
-
-  <!-- Boundary: what the app sees -->
-  <text x="36" y="326" class="sans label" fill="#58a6ff">WHAT THE POLICY SEES</text>
-  <g transform="translate(36,338)">
-    <rect width="420" height="170" rx="10" fill="#0c1d33" stroke="#1f6feb" stroke-opacity="0.7"/>
-    <text x="18" y="30" class="sans key">Devices, not the simulator's state</text>
-
-    <rect x="18" y="46" width="72" height="24" rx="6" fill="#1f6feb" fill-opacity="0.22"/>
-    <text x="54" y="63" text-anchor="middle" class="mono cmd">arm</text>
-    <text x="104" y="63" class="sans note">joint targets plus a controller IK service</text>
-
-    <rect x="18" y="82" width="72" height="24" rx="6" fill="#1f6feb" fill-opacity="0.22"/>
-    <text x="54" y="99" text-anchor="middle" class="mono cmd">gripper</text>
-    <text x="104" y="99" class="sans note">open and close, with contact sensing</text>
-
-    <rect x="18" y="118" width="72" height="24" rx="6" fill="#1f6feb" fill-opacity="0.22"/>
-    <text x="54" y="135" text-anchor="middle" class="mono cmd">camera</text>
-    <text x="104" y="135" class="sans note">RGB, depth and unlabelled segments</text>
-    <text x="104" y="152" class="sans note">(or a tracker, on the bench rigs)</text>
-  </g>
-
-  <!-- Process boundary -->
-  <line x1="500" y1="318" x2="500" y2="516" stroke="#30363d" stroke-width="2" stroke-dasharray="4 6"/>
-  <rect x="462" y="408" width="76" height="30" rx="15" fill="#161b22" stroke="#30363d"/>
-  <text x="500" y="427" text-anchor="middle" class="mono" style="font-size:11px;fill:#8b949e">JSON lines</text>
-
-  <!-- Boundary: what only the developer sees -->
-  <text x="544" y="326" class="sans label" fill="#a371f7">ONLY THE DEVELOPER SEES</text>
-  <g transform="translate(544,338)">
-    <rect width="420" height="170" rx="10" fill="#1d1530" stroke="#8957e5" stroke-opacity="0.7"/>
-    <text x="18" y="30" class="sans key">An evaluator working on simulator ground truth</text>
-
-    <circle cx="26" cy="58" r="3.5" fill="#a371f7"/>
-    <text x="38" y="62" class="sans note"><tspan style="fill:#e6edf3">Goal relations</tspan><tspan dx="8">at(object_0, target_2), on(...)</tspan></text>
-    <circle cx="26" cy="86" r="3.5" fill="#a371f7"/>
-    <text x="38" y="90" class="sans note"><tspan style="fill:#e6edf3">Stage progress</tspan><tspan dx="8">grasped, lifted, placed</tspan></text>
-    <circle cx="26" cy="114" r="3.5" fill="#a371f7"/>
-    <text x="38" y="118" class="sans note"><tspan style="fill:#e6edf3">Belief check</tspan><tspan dx="8">the policy's claims vs the truth</tspan></text>
-    <circle cx="26" cy="142" r="3.5" fill="#a371f7"/>
-    <text x="38" y="146" class="sans note"><tspan style="fill:#e6edf3">Safety envelope</tspan><tspan dx="8">leaving it ends the episode</tspan></text>
-  </g>
+</g>
+<path d="M748 237V258Q748 274 732 274H348Q332 274 332 258V242" stroke="#ffca75" stroke-width="2" fill="none" stroke-dasharray="6 5"/>
+<path d="M325 249L332 238L339 249" fill="#ffca75"/>
+<rect x="383" y="256" width="314" height="35" rx="17" fill="#352c23"/>
+<text x="540" y="280" text-anchor="middle" class="gold" font-weight="bold" font-size="17">Fix one thing and rerun the trial</text>
+<path d="M32 312H1048" stroke="#31445c"/>
+<text x="32" y="352" class="label blue">POLICY INPUTS</text>
+<text x="32" y="386" font-size="23" font-weight="bold">What the robot senses</text>
+<text x="32" y="428" class="body">Arm position and joint limits<tspan x="32" dy="32">Gripper opening and contact</tspan><tspan x="32" dy="32">Camera images or tracker data</tspan></text>
+<text x="746" y="352" class="label violet">INDEPENDENT EVALUATOR</text>
+<text x="746" y="386" font-size="23" font-weight="bold">What actually happened</text>
+<text x="746" y="428" class="body">Did the grasp hold?<tspan x="746" dy="32">Did the block reach its target?</tspan><tspan x="746" dy="32">Did the arm stay within limits?</tspan></text>
+<!-- Simulated workcell -->
+<path d="M367 457L534 384L713 457L546 534Z" fill="url(#grid)" stroke="#395977"/>
+<path d="M432 423H319M328 415L319 423L328 431" stroke="#71d8ff" stroke-width="2" fill="none"/>
+<path d="M648 423H724M715 415L724 423L715 431" stroke="#c2acff" stroke-width="2" fill="none"/>
+<ellipse cx="479" cy="459" rx="49" ry="14" fill="#080e19"/>
+<path d="M441 439V455a38 11 0 0 0 76 0V439" fill="url(#metal)"/>
+<ellipse cx="479" cy="439" rx="38" ry="11" fill="#6786a9"/>
+<g stroke-linecap="round" stroke-linejoin="round" fill="none">
+  <path d="M479 436L462 395L519 345L594 377V398" stroke="#314c6a" stroke-width="37"/>
+  <path d="M479 436L462 395L519 345L594 377V398" stroke="url(#metal)" stroke-width="29"/>
+  <path d="M580 409V427H584M608 409V427H604" stroke="#98b8d7" stroke-width="6"/>
+</g>
+<circle cx="462" cy="395" r="18" fill="#1c354e" stroke="#dae9f8" stroke-width="4"/><circle cx="462" cy="395" r="7" fill="#70d9ff"/>
+<circle cx="519" cy="345" r="18" fill="#1c354e" stroke="#dae9f8" stroke-width="4"/><circle cx="519" cy="345" r="7" fill="#70d9ff"/>
+<circle cx="594" cy="377" r="18" fill="#1c354e" stroke="#dae9f8" stroke-width="4"/><circle cx="594" cy="377" r="7" fill="#70d9ff"/>
+<rect x="573" y="394" width="42" height="17" rx="5" fill="#41617e"/>
+<path d="M554 474L594 456L634 474L594 492Z" stroke="#68efb6" stroke-width="2" stroke-dasharray="5 4" fill="#14403c"/>
+<path d="M571 444L594 433L617 444L594 455Z" fill="#ffe2a1"/>
+<path d="M571 444V465L594 476V455Z" fill="#ffb34e"/>
+<path d="M594 455L617 444V465L594 476Z" fill="#d58229"/>
 </svg>

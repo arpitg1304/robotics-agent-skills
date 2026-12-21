@@ -12,7 +12,7 @@ real failure modes from robot software.
 - Add a small, realistic code example.
 - Improve the eval prompts or add another before/after eval.
 - Make an eval build-verified: get a generated package to `colcon build` and record how.
-- Start one of the roadmap skills from the README.
+- Start one of the [proposed skills](#proposed-skills).
 
 ## Skill Structure
 
@@ -44,7 +44,7 @@ under 1024 characters — agents will not load a skill that violates either cons
 A new skill also has to be listed in exactly one plugin in
 [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json), which is how Claude Code
 users install it. Add `"./skills/<skill-name>"` to the `skills` array of the plugin whose
-group it belongs to, and add a link to it in the matching README table.
+group it belongs to, and add a link to it in the matching README section.
 
 ## Validating Your Change
 
@@ -96,3 +96,14 @@ Before opening a PR:
 - Keep code snippets small enough to copy, but complete enough to run.
 - Avoid claiming universal best practices when ROS distribution, DDS vendor, hardware,
   or robot class changes the answer.
+
+## Proposed skills
+
+- `robot-navigation` — Nav2, SLAM, localization, costmaps, planners, recovery behaviors.
+- `robot-manipulation` — MoveIt2, grasp planning, planning scenes, TF, pick-and-place.
+- `ros2-control` — hardware interfaces, controllers, update loops, real-time pitfalls.
+- `gazebo` — Gazebo with ROS 2, sim clock, resets, sensors.
+- `robot-description` — URDF, Xacro, inertials, collision meshes, robot_state_publisher.
+- `robot-debugging` — ros2 doctor, rqt, tracing, rosbag replay, diagnostics.
+- `robot-learning-deployment` — on-robot inference, latency budgets, async execution, model serving.
+- `multi-robot-systems` — namespaces, fleets, DDS partitions, task allocation.

@@ -164,6 +164,8 @@ def _trial(home, project, source, recordings=None):
         result = _invoke(command, home, _json(request))
     except subprocess.TimeoutExpired:
         return {"ok": False, "outcome": "timeout", "ticks": None, "reads": None, "goalErrorM": []}
+    if str(result.get("error", "")).startswith("Backend exited during"):
+        raise BenchError("Simulator exited before returning a placement verdict. No score issued.")
     # Only a measured placement-v1 verdict from the worker can earn a pass.
     ok, outcome = result.get("ok"), result.get("outcome")
     ticks, reads, errors = result.get("ticks"), result.get("reads"), result.get("goalErrorM")

@@ -274,6 +274,10 @@ def run(request, *, record=False):
     session.read_limit_hit = False
     session.read_budget = request.get("readBudget", 600)
     with Backend(manifest["backend"]) as backend:
+        if __name__ == "__main__" and session.compact:
+            # Only the trusted simulator needs the full trial budget. Limit
+            # the policy interpreter before it runs any submitted steps.
+            resource.setrlimit(resource.RLIMIT_CPU, (15, 16))
         session.backend = backend
         session.rig = Rig(backend, manifest)
         session.rig._begin(task, project.get("seed", 1))
@@ -343,9 +347,13 @@ def run(request, *, record=False):
 
 
 if __name__ == "__main__":
-    resource.setrlimit(resource.RLIMIT_CPU, (15, 16))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     try:
-        print(json.dumps(run(json.load(sys.stdin), record=sys.argv[1:] == ["--record"]), allow_nan=False))
+        request = json.load(sys.stdin)
+        # Node inherits this limit at spawn. A full placement trial can take
+        # more than 15 CPU seconds on Linux. The parent enforces 30s wall time.
+        limits = (30, 31) if request.get("compact") else (15, 16)
+        resource.setrlimit(resource.RLIMIT_CPU, limits)
+        print(json.dumps(run(request, record=sys.argv[1:] == ["--record"]), allow_nan=False))
     except Exception as exc:
         print(json.dumps({"ok": False, "error": str(exc)[:400]}))

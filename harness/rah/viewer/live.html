@@ -67,7 +67,7 @@
       <button id="studioUi" title="Show the full ARMATURE studio interface">Studio UI</button>
     </header>
     <main>
-      <div id="studioWrap"><iframe id="studio" src="studio.html?view=photoreal" title="ARMATURE studio"></iframe>
+      <div id="studioWrap"><iframe id="studio" title="ARMATURE studio"></iframe>
         <div id="timeline" hidden>
           <strong>MuJoCo</strong>
           <select id="perspective" aria-label="Viewer camera"></select>
@@ -105,6 +105,7 @@
     <script type="module">
       const $ = (id) => document.getElementById(id);
       const frame = $("studio");
+      const sensorsOnly = new URLSearchParams(location.search).has("sensors");
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       let speed = 1;
 
@@ -122,6 +123,10 @@
         const source = frame.contentDocument.getElementById("displayQuality");
         const quality = $("quality");
         if (!source) return;
+        if (sensorsOnly && source.querySelector('option[value="performance"]')) {
+          source.value = "performance";
+          source.dispatchEvent(new Event("change"));
+        }
         quality.replaceChildren(...Array.from(source.options, o => new Option(o.text, o.value)));
         quality.value = source.value;
         quality.hidden = false;
@@ -131,6 +136,10 @@
         };
         source.addEventListener("change", () => { quality.value = source.value; });
       });
+
+      // This viewport is never recorded. Sensor dimensions come from the rig.
+      if (sensorsOnly) Object.assign(frame.style, {width: "480px", height: "320px"});
+      frame.src = sensorsOnly ? "studio.html" : "studio.html?view=photoreal";
 
       function studio() {
         const api = frame.contentWindow?.armature;

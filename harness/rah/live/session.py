@@ -217,8 +217,10 @@ class LiveSession:
         if not self.use_browser:
             return url
         node = shutil.which("node")
+        # Sensor-only runs do not need post-processing on the spectator viewport.
+        view = "" if self.watched or self.frame_every else "?sensors"
         self.browser = subprocess.Popen(
-            [node, str(BROWSER), url + "#" + self.browser_key, str(home), "headless" if self.headless else "headed",
+            [node, str(BROWSER), url + view + "#" + self.browser_key, str(home), "headless" if self.headless else "headed",
              *([str(self.record)] if self.record else [])],
             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
         )

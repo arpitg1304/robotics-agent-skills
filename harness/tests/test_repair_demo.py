@@ -44,3 +44,36 @@ class RepairTests(unittest.TestCase):
             revisions[1]["policyHash"] = "changed"
             with self.assertRaisesRegex(ValueError, "inputs changed"):
                 demo.check(Path("."), config)
+
+
+class RepairRuntimeTests(unittest.TestCase):
+    def test_reject_old_node_before_fetch(self):
+        runtime = demo.repair_runtime
+        with patch.object(runtime.shutil, "which", return_value="/bin/tool"), \
+                patch.object(runtime, "_run", return_value="v20.1.0") as run:
+            with self.assertRaisesRegex(ValueError, "Node.js 22"):
+                runtime.install()
+            run.assert_called_once_with(None, "node", "--version", capture=True)
+
+    def test_incomplete_build_never_published(self):
+        runtime = demo.repair_runtime
+        with tempfile.TemporaryDirectory() as folder, patch.object(runtime, "CACHE_HOME", Path(folder)), \
+                patch.object(runtime.shutil, "which", return_value="/bin/tool"), \
+                patch.object(runtime, "_run", return_value="v22.1.0") as run:
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                runtime.install()
+            self.assertEqual(list((Path(folder) / "repair").iterdir()), [])
+            self.assertTrue(any(call.args[2] == "fetch" and call.args[-1] == runtime.ARMATURE_REVISION
+                                for call in run.call_args_list))
+
+    def test_modified_cache_is_preserved(self):
+        runtime = demo.repair_runtime
+        with tempfile.TemporaryDirectory() as folder, patch.object(runtime, "CACHE_HOME", Path(folder)), \
+                patch.object(runtime.shutil, "which", return_value="/bin/tool"), \
+                patch.object(runtime, "_run", side_effect=["v22.1.0", "wrong revision"]):
+            home = Path(folder) / "repair" / runtime.ARMATURE_REVISION
+            (home / ".git").mkdir(parents=True)
+            (home / "note").write_text("keep")
+            with self.assertRaisesRegex(ValueError, "modified"):
+                runtime.install()
+            self.assertEqual((home / "note").read_text(), "keep")

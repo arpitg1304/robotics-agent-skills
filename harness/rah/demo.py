@@ -5,7 +5,7 @@ import shutil
 import sys
 import tempfile
 
-from . import bench, experiment, watch
+from . import bench, experiment, repair_runtime, watch
 
 TASK = "mixed-width-v1"
 # Pin the original source so a changed starter cannot silently rewrite the story.
@@ -19,7 +19,10 @@ REVISIONS = (
 def register(commands):
     demo = commands.add_parser("demo", help="Reproduce a saved agent experiment locally.")
     cmd = demo.add_subparsers(required=True).add_parser("repair", help="Replay two Codex edits on four Panda workcells.")
-    cmd.add_argument("--armature", type=Path)
+    runtime = cmd.add_mutually_exclusive_group()
+    runtime.add_argument("--armature", type=Path, help="Use an existing built checkout.")
+    runtime.add_argument("--setup", action="store_true",
+                         help="Download, build and reuse the pinned Armature runtime in the user cache.")
     cmd.add_argument("--out", type=Path, default=Path("runs"), help="Parent directory for verified replay data.")
     cmd.add_argument("--fresh", action="store_true", help="Run all 12 trials again in a new directory.")
     cmd.add_argument("--no-open", action="store_true", help="Print the local viewer link without opening a browser.")
@@ -77,10 +80,10 @@ def prepare(home, parent, fresh):
 
 def command(args):
     try:
-        home = bench._home(args.armature)
+        home = repair_runtime.install() if args.setup else bench._home(args.armature)
         result = prepare(home, args.out, args.fresh or args.check)
         if args.check:
-            print(json.dumps(result))
+            print(json.dumps({**result, "armature": str(home)}))
             return 0
         print("Experiment saved in", result["directory"], file=sys.stderr)
         return watch.serve(Path(result["directory"]), home, demo=True, launch=not args.no_open)

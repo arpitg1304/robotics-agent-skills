@@ -10,6 +10,7 @@ import array
 import io
 import json
 import math
+import os
 import shutil
 import struct
 import sys
@@ -396,7 +397,10 @@ p.run(main)
 '''
 
 
-@unittest.skipUnless(live_available(), "needs ARMATURE with the studio built (npm run build), Node.js and Chrome")
+REQUIRE_LIVE = os.environ.get("RAH_REQUIRE_LIVE") == "1"
+
+
+@unittest.skipUnless(REQUIRE_LIVE or live_available(), "needs ARMATURE with the studio built (npm run build), Node.js and Chrome")
 class LiveEndToEndTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -411,7 +415,7 @@ class LiveEndToEndTests(unittest.TestCase):
             return run_policy(self.rig, self.task, str(self.policy), [1], self.tmp / "runs" / "one", headless=True,
                               speed=0, timeout_s=120, split="dev", note="test", keep_open=False, **kwargs)
         except BackendError as error:
-            if "did not connect" in str(error):
+            if not REQUIRE_LIVE and "did not connect" in str(error):
                 self.skipTest(f"no usable Chrome: {error}")
             raise
 
@@ -419,8 +423,8 @@ class LiveEndToEndTests(unittest.TestCase):
         summary = self.run_live(step_mode=False, keyframes=True)
         report = summary["episodes"][0]
         self.assertEqual(summary["mode"], "batch")
-        self.assertGreater(report["timing"]["capture_calls"], 2)
-        self.assertEqual([s["name"] for s in report["policy_steps"]], ["look", "fail on purpose"])
+        self.assertGreater(report["timing"]["capture_calls"], 2, report.get("app_error"))
+        self.assertEqual([s["name"] for s in report["policy_steps"]], ["look", "fail on purpose"], report.get("app_error"))
         self.assertEqual(report["policy_steps"][1]["status"], "failed")
         self.assertEqual(report["first_failed_step"], "fail on purpose")
         self.assertEqual(report["outcome"], "app_error")
@@ -442,6 +446,8 @@ class LiveEndToEndTests(unittest.TestCase):
         try:
             url = session.start()
         except BackendError as error:
+            if REQUIRE_LIVE or "did not connect" not in str(error):
+                raise
             self.skipTest(f"no usable Chrome: {error}")
         self.addCleanup(session.close)
         result = {}

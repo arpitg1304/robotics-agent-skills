@@ -6,6 +6,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/arpitg1304/robotics-agent-skills/actions/workflows/validate.yml"><img src="https://github.com/arpitg1304/robotics-agent-skills/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validation on main"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="Apache 2.0 license"></a>
+  <a href="#robotics-knowledge-skills"><img src="https://img.shields.io/badge/skills-28-green" alt="28 skills"></a>
+  <a href="https://www.aipm-registry.com/skills/arpitg1304/ros2/1.0.0"><img src="https://www.aipm-registry.com/install-with-aipm.svg" alt="Install with AIPM"></a>
+</p>
+
+<p align="center">
   <a href="#install-the-skills"><strong>Install skills</strong></a> &nbsp; · &nbsp;
   <a href="#robotics-knowledge-skills">Browse skills</a> &nbsp; · &nbsp;
   <a href="docs/assets/code-as-policy/policy-repair.mp4">Watch the repair · 50s</a> &nbsp; · &nbsp;
@@ -35,7 +42,15 @@ The Panda had to sort blocks of different widths into matching color zones. Its 
 1. **Fix the grasp.** Codex added a retry that closed the fingers a little further when the gripper came up empty. The Panda passed **3 of 4** layouts.
 2. **Clear the other blocks.** On the last layout, the arm disturbed a block it had already placed. Codex raised the transfer path. The Panda passed **4 of 4**.
 
-The 4× replay shows saved edits on the same four development layouts. The policy had a noisy tracker and knew the block widths. [Replay all 12 trials without a model account](harness/BENCH.md#replay-a-real-policy-repair).
+The 4× replay shows saved edits on the same four development layouts. The policy had a noisy tracker and knew the block widths.
+
+**Replay all 12 trials** from this repository on macOS or Linux with Git, Python 3.10+ and Node.js 22+ with npm. The first run builds the pinned simulator and opens the replay in your browser. No model account required.
+
+```sh
+python3 harness/bin/rah demo repair --setup
+```
+
+[Start from a fresh checkout or run headlessly](harness/BENCH.md#replay-a-real-policy-repair)
 
 ### Does the fix still work when the blocks move?
 

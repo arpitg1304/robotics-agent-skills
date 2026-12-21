@@ -4,13 +4,21 @@ Can one policy place every cube when the widths, starting positions and destinat
 
 ## Replay a real policy repair
 
-With the matching Armature checkout built alongside this repository, run from the robotics-agent-skills root.
+On macOS or Linux, install Git, Python 3.10+ and Node.js 22+ with npm. Start from a fresh checkout. No Python package install, model credentials or separate simulator checkout is required.
 
 ```sh
-python3 harness/bin/rah demo repair
+git clone https://github.com/arpitg1304/robotics-agent-skills.git
+cd robotics-agent-skills
+python3 harness/bin/rah demo repair --setup
 ```
 
-The first launch evaluates the starter and two saved Codex proposals on four public layouts each, then opens a private local viewer. Allow about a minute for the 12 simulations. Later launches validate and reuse the recordings. No model account is needed. Run `npm ci` and `npm run build` in Armature first if it isn't built. Pass `--armature PATH` to select a specific checkout.
+The first launch downloads [Armature at d57752c](https://github.com/arpitg1304/armature/commit/d57752ce9bea9cda192ec75fc4766682f4e3dacf), installs dependencies from its npm lockfile and builds Studio. It scores the starter and two saved Codex edits on four layouts each, then opens a local browser viewer. Allow a few minutes for setup and all 12 trials.
+
+Repeat the same command to reuse the build and validated recordings. The runtime lives under `$XDG_CACHE_HOME/robot-harness/repair/` (default `~/.cache/robot-harness/repair/`). Recordings go in `./runs/`. If a cached checkout is incomplete or modified, move that revision directory aside and rerun the command.
+
+- **Installed CLI** — Run `rah demo repair --setup` from a writable directory.
+- **Existing simulator** — Replace `--setup` with `--armature /path/to/armature` to use your own built checkout. Without either flag, the normal simulator lookup applies, including `ARMATURE_HOME`.
+- **Headless check** — Add `--check` to rerun all 12 trials and print JSON. Expect scores `[0, 3, 4]` and a failed grasp at tick 114.
 
 The 50-second replay plays automatically, with one timeline from the original run to the final scorecard. If your system prefers reduced motion, press **Play** once. Use Space to pause, drag the timeline or jump to a chapter. **Inspect trials** opens the full experiment separately.
 

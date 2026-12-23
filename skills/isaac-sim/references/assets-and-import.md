@@ -76,3 +76,23 @@ preview in the Isaac Sim viewport. Importer gotchas in 3.0:
 
 For meshes (OBJ/STL/FBX/glTF), use `scripts/tools/convert_mesh.py`. It needs Isaac Sim, and
 props such as `--mass` and `--collision-approximation` are passed explicitly.
+
+## Check STL scale before conversion
+
+STL carries no units. Suppose a gripper adapter drawing specifies a single closed
+60 × 40 × 6 mm plate, exported axis-aligned in millimetres. Save this as `plate.json`.
+
+```json
+{"require_closed":true,"expected_components":1,"expected_dimensions":[60,40,6],"dimension_tolerance":0.05}
+```
+
+With [uv](https://docs.astral.sh/uv/), this optional check reads the exported STL.
+
+```bash
+uvx --from mesh-repair-mcp==0.7.0 mesh-repair check --contract plate.json plate.stl
+```
+
+On a nonzero exit, stop and check the export units, orientation and mesh report.
+After conversion, verify the aligned world bounds are 0.060 × 0.040 × 0.006 m,
+accounting for the USD stage units. Apply the mm-to-m factor only once. Recheck
+the collider, mass and inertia before enabling physics.

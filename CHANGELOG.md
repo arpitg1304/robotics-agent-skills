@@ -18,6 +18,7 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
 
 ### Added
 
+- The `robot-data-quality` visual checklist names a command that finds the episode after which a standing camera moved.
 - The `isaac-sim` asset guide includes an STL scale check for a gripper adapter.
 - The `armature-authoring` skill and `rah author` command let agents inspect, patch, preview and execute Studio projects against a built ARMATURE checkout.
 - The harness can evaluate Python placement policies, inspect recorded trials and display native MuJoCo states in the Studio viewer. The protocol includes matched bench scenes and evaluator frame metadata.

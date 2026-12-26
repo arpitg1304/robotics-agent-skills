@@ -36,7 +36,7 @@ Print the distribution first, then choose the cut. Recipes for checks forge does
 | Frozen / repeated frames | `frozen_frames`, `video_frame_drops`, `video_decode_failure`, `video_camera_missing` | Stale observations; also black-frame substitution from bad decoders |
 | Shot cuts / camera bumps | `cut_detected`, `shaky` (`--video-level motion`) | Viewpoint shift mid-episode |
 | Occlusion | not in forge: review wrist/scene views manually | Policy acts on occluded state |
-| Camera moved between sessions | not in forge: compare mean first frame per session | Distribution shift by session; works Monday, fails Tuesday |
+| Camera moved between sessions | not in forge: [what-moved](https://github.com/abdumutalipabay0/what-moved), `node what-moved.mjs OWNER/DATASET --json` (Node 22 and Chrome; exit 1 = moved, with episode and pixels per camera), or compare mean first frame per session | Distribution shift by session; works Monday, fails Tuesday |
 | Wrong camera mapping | not in forge: tile one frame per camera key per session | Wrist and scene swapped; policy trained on nonsense |
 
 ## Dataset-level

@@ -83,6 +83,9 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
 
 ### Changed
 
+- The `robot-perception` code examples (calibration, streaming, RGB, depth, point clouds,
+  fusion and tracking) moved word for word to load-on-demand `references/`. `SKILL.md` drops
+  from 1,640 to about 320 lines, under the 1,000-line budget.
 - README and landing page lead with what the project does and an agent's measured result, with a
   "Start here" table. "Try it" starts on MuJoCo: no Node.js or browser needed. The results table
   covers the policies on both simulators (held-out seeds), and the social preview shows a live run.

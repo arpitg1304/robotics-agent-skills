@@ -101,6 +101,7 @@ tag such as `v1.1.0`. The release workflow publishes that section as the GitHub 
 
 ### Fixed
 
+- `rah export` ignores stale episode directories and episodes lacking step records when selecting a replay.
 - `close_until_contact` with a coarse increment (including the default) could return
   `contact_at: None` while the jaw was still closing on a part. It now waits for the jaw to
   touch something or stop before reporting that nothing was caught.

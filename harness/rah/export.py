@@ -21,7 +21,10 @@ REPORT_FIELDS = ("seed", "outcome", "success", "progress", "goal", "goal_error_m
 
 
 def pick_seed(run_dir: Path, report: dict, seed: int | None) -> int:
-    available = sorted(int(p.name.split("-")[1]) for p in run_dir.glob("episode-*") if p.is_dir())
+    # A reused run directory may still contain episodes from earlier runs;
+    # only the current report's seeds with step records are exportable.
+    available = sorted({e["seed"] for e in report["episodes"]
+                        if (run_dir / f"episode-{e['seed']}" / "steps.jsonl").is_file()})
     if not available:
         raise BackendError(f"No episodes with step records in {run_dir}. `rah export` works on `rah live` runs.")
     if seed is None:

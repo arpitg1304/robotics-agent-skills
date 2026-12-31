@@ -199,6 +199,64 @@ class ExportTests(unittest.TestCase):
                         self.assertTrue((site / step[key]["file"]).is_file())
             self.assertIn("rah replay", page.read_text())
 
+    def test_export_ignores_stale_episode_directories(self):
+        from rah.export import export
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run = self.make_run(Path(tmp))
+            report = json.loads((run / "report.json").read_text())
+            report["episodes"][0]["success"] = True
+            (run / "report.json").write_text(json.dumps(report))
+            stale = run / "episode-1"
+            stale.mkdir()
+            (stale / "steps.jsonl").write_text("{}\n")
+            page = export(run, Path(tmp) / "site")
+            replay = json.loads((page.parent / "replay.json").read_text())
+            self.assertEqual(replay["report"]["seed"], 7)
+            with self.assertRaisesRegex(BackendError, "seed 1"):
+                export(run, Path(tmp) / "stale", seed=1)
+
+    def test_export_skips_episode_without_step_records(self):
+        from rah.export import export
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run = self.make_run(Path(tmp))
+            report = json.loads((run / "report.json").read_text())
+            report["episodes"].insert(0, {"seed": 1, "success": False})
+            (run / "report.json").write_text(json.dumps(report))
+            (run / "episode-1").mkdir()
+            page = export(run, Path(tmp) / "site")
+            replay = json.loads((page.parent / "replay.json").read_text())
+            self.assertEqual(replay["report"]["seed"], 7)
+            with self.assertRaisesRegex(BackendError, "seed 1"):
+                export(run, Path(tmp) / "incomplete", seed=1)
+
+    def test_export_requires_at_least_one_episode_with_step_records(self):
+        from rah.export import export
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run = self.make_run(Path(tmp))
+            (run / "episode-7" / "steps.jsonl").unlink()
+            with self.assertRaisesRegex(BackendError, "No episodes with step records"):
+                export(run, Path(tmp) / "site")
+
+    def test_export_prefers_reported_failure_over_lower_success_seed(self):
+        from rah.export import export
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run = self.make_run(Path(tmp))
+            report = json.loads((run / "report.json").read_text())
+            report["episodes"].insert(0, {"seed": 1, "success": True})
+            (run / "report.json").write_text(json.dumps(report))
+            (run / "episode-1").mkdir()
+            (run / "episode-1" / "steps.jsonl").write_text("")
+            page = export(run, Path(tmp) / "site")
+            replay = json.loads((page.parent / "replay.json").read_text())
+            self.assertEqual(replay["report"]["seed"], 7)
+            page = export(run, Path(tmp) / "explicit", seed=1)
+            replay = json.loads((page.parent / "replay.json").read_text())
+            self.assertEqual(replay["report"]["seed"], 1)
+
     def test_export_reports_a_missing_seed(self):
         from rah.export import export
 
